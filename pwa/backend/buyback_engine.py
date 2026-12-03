@@ -3,7 +3,7 @@ HKEX Main Board Share Repurchase Report Engine.
 
 Fetches official HKEXnews daily Share Repurchase Report (.xls) and official
 HKEX Traditional Chinese stock name list, performs QA verification, and exports
-the exact 6-sheet Chinese analysis workbook (.xlsx).
+the 3-sheet Chinese analysis workbook (.xlsx) with Excel AutoFilter sorting.
 """
 
 from __future__ import annotations
@@ -671,15 +671,12 @@ def export_analysis_xlsx(
     price_decimals: int = 2,
 ) -> bytes:
     """
-    Generate the exact 6-sheet Chinese HKEX buyback analysis workbook (.xlsx).
+    Generate the 3-sheet Chinese HKEX buyback analysis workbook (.xlsx) with AutoFilter sorting.
 
-    Matches user's existing monitoring template:
+    Sheets:
       1. 完整回購資料
       2. 按累計比例排序
       3. 按原幣回購金額排序
-      4. 官方原始欄位
-      5. 欄位翻譯對照
-      6. 來源與說明
     """
     wb = openpyxl.Workbook()
     # Remove default sheet
@@ -693,8 +690,6 @@ def export_analysis_xlsx(
     subtitle_font = Font(name="Arial", size=10, bold=False, color="FF666666")
     header_font = Font(name="Arial", size=10, bold=True, color="FFFFFFFF")
     data_font = Font(name="Arial", size=10, bold=False, color="FF1F1F1F")
-    raw_header_font = Font(name="Arial", size=9, bold=True, color="FFFFFFFF")
-    raw_data_font = Font(name="Arial", size=9, bold=False, color="FF1F1F1F")
 
     price_fmt = "#,##0.00" if price_decimals == 2 else "0.0000"
     col_formats = {
@@ -762,7 +757,10 @@ def export_analysis_xlsx(
                 cell.alignment = Alignment(horizontal=h_align, vertical="center")
                 cell.border = Border(top=thin_gray, bottom=thin_gray)
 
-    # Sheets 1, 2, 3
+        last_row = max(5, 5 + len(records))
+        ws.auto_filter.ref = f"A5:{get_column_letter(len(ANALYSIS_HEADERS))}{last_row}"
+
+    # Sheets 1, 2, 3 (Chinese analysis & sorting sheets only)
     _build_analysis_sheet(
         "完整回購資料",
         "HKEX主板股份回購｜完整回購資料",
@@ -778,133 +776,6 @@ def export_analysis_xlsx(
         "HKEX主板股份回購｜按原幣回購金額排序",
         report.sorted_by_amount,
     )
-
-    # Sheet 4: 官方原始欄位
-    ws_raw = wb.create_sheet(title="官方原始欄位")
-    ws_raw.views.sheetView[0].showGridLines = False
-    ws_raw.freeze_panes = "A6"
-    for col_idx, width in OFFICIAL_COL_WIDTHS.items():
-        ws_raw.column_dimensions[get_column_letter(col_idx)].width = width
-    ws_raw.row_dimensions[5].height = 95.0
-
-    for r_idx, row_vals in enumerate(report.official_rows, start=1):
-        for c_idx, val in enumerate(row_vals, start=1):
-            cell = ws_raw.cell(r_idx, c_idx, val)
-            if r_idx == 5:
-                cell.font = raw_header_font
-                cell.fill = navy_fill
-                cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-            else:
-                cell.font = raw_data_font
-
-    # Sheet 5: 欄位翻譯對照
-    ws_map = wb.create_sheet(title="欄位翻譯對照")
-    ws_map.views.sheetView[0].showGridLines = False
-    ws_map.freeze_panes = "A6"
-    for col_letter, width in [("A", 12.0), ("B", 30.0), ("C", 27.0), ("D", 58.0)]:
-        ws_map.column_dimensions[col_letter].width = width
-
-    ws_map.cell(2, 1, "欄位翻譯對照").font = Font(name="Arial", size=14, bold=True)
-    for c_idx, h in enumerate(["分析欄", "中文欄名", "官方原始欄／口徑", "說明"], start=1):
-        cell = ws_map.cell(5, c_idx, h)
-        cell.font = header_font
-        cell.fill = navy_fill
-        cell.alignment = Alignment(horizontal="center", vertical="center")
-
-    gap_note = (
-        "未匹配時保留英文；本輪未有缺口"
-        if report.qa["missing_zh_names"] == 0
-        else f"未匹配時保留英文；本輪缺口{report.qa['missing_zh_names']}筆"
-    )
-    price_note = (
-        "原幣每股最高價（畫面固定顯示兩位小數，保留底層精度）"
-        if price_decimals == 2
-        else "原幣每股最高價"
-    )
-    low_price_note = (
-        "原幣每股最低價（畫面固定顯示兩位小數，保留底層精度）"
-        if price_decimals == 2
-        else "原幣每股最低價"
-    )
-    mapping_rows = [
-        ("A", "累計回購佔授權決議日已發行股本比例", "N欄", "官方百分比除以100後以百分比格式顯示"),
-        ("B", "五位文字股號", "B欄", "固定五位文字股號"),
-        ("C", "官方核實繁體中文公司名稱", "官方繁中證券名單", gap_note),
-        ("D", "回購總代價原幣", "H欄", "按原幣保存精度；畫面以整數千位分隔顯示"),
-        ("E", "回購股數", "E欄", "當筆回購股數，不按股號去重"),
-        ("F", "最高價", "F欄", price_note),
-        ("G", "最低價", "G欄", low_price_note),
-        ("H", "幣種", "F／G／H欄貨幣前綴", "HKD、RMB或其他原幣"),
-        ("I", "方式", "I欄", "官方回購方式"),
-        ("J", "擬註銷", "K欄", "多筆同公司同幣種時，官方只在最後一筆顯示彙總"),
-        ("K", "庫存股", "L欄", "多筆同公司同幣種時，官方只在最後一筆顯示彙總"),
-        ("L", "授權下累計回購股數", "M欄", "授權下累計回購股數"),
-        ("M", "證券類別", "C欄", "證券類別"),
-    ]
-    for offset, row_tuple in enumerate(mapping_rows):
-        r_num = 6 + offset
-        for c_idx, val in enumerate(row_tuple, start=1):
-            cell = ws_map.cell(r_num, c_idx, val)
-            cell.font = Font(name="Arial", size=10)
-            if c_idx == 1:
-                cell.alignment = Alignment(horizontal="center")
-            elif c_idx == 4:
-                cell.alignment = Alignment(wrap_text=True)
-
-    # Sheet 6: 來源與說明
-    ws_src = wb.create_sheet(title="來源與說明")
-    ws_src.views.sheetView[0].showGridLines = False
-    ws_src.freeze_panes = "A6"
-    ws_src.column_dimensions["A"].width = 28.0
-    ws_src.column_dimensions["B"].width = 92.0
-
-    ws_src.cell(2, 1, "來源與說明").font = Font(name="Arial", size=14, bold=True)
-    for c_idx, h in enumerate(["項目", "內容"], start=1):
-        cell = ws_src.cell(5, c_idx, h)
-        cell.font = header_font
-        cell.fill = navy_fill
-        cell.alignment = Alignment(horizontal="center")
-
-    source_rows: List[Tuple[str, Any]] = [
-        ("官方來源", report.source_url),
-        ("登載日", report.publish_date),
-        ("目標交易日", report.target_trading_date),
-        ("官方原始檔大小（bytes）", len(report.raw_bytes)),
-        ("官方原始檔SHA256", report.sha256),
-        ("官方全部資料列", len(report.all_records)),
-        ("目標交易日紀錄", len(report.target_records)),
-        ("目標交易日唯一股號", len({r.code for r in report.target_records})),
-        ("補報紀錄", len(report.late_records)),
-        ("日期分布", json.dumps(report.date_distribution, ensure_ascii=False, separators=(",", ":"))),
-    ]
-
-    # Currency totals rows (always show HKD, RMB if present, plus any other currencies)
-    for curr, stats in report.currency_totals.items():
-        source_rows.append((f"{curr}回購總代價", stats["total_amount"]))
-        source_rows.append((f"{curr}回購股數", stats["total_shares"]))
-
-    source_rows.extend(
-        [
-            ("繁中名稱缺口", report.qa["missing_zh_names"]),
-            ("最高價≥最低價異常", report.qa["high_lt_low_errors"]),
-            ("VWAP範圍例外", report.qa["vwap_exception_count"]),
-            ("VWAP例外說明", report.qa["vwap_exception_notes"]),
-            ("註銷＋庫存核對失敗", report.qa["cancel_treasury_failed"]),
-            ("註銷＋庫存可核對紀錄", report.qa["cancel_treasury_checkable"]),
-            ("註銷／庫存空白紀錄", report.qa["cancel_treasury_blank"]),
-            ("百分比格式異常", report.qa["pct_format_anomaly"]),
-            ("分析表欄數", "A:M共13欄；N/O永久取消"),
-            ("補報處理", "官方原始資料完整保留；前三張分析表只納入目標交易日。"),
-        ]
-    )
-
-    for offset, (k, v) in enumerate(source_rows):
-        r_num = 6 + offset
-        c1 = ws_src.cell(r_num, 1, k)
-        c2 = ws_src.cell(r_num, 2, v)
-        c1.font = Font(name="Arial", size=10)
-        c2.font = Font(name="Arial", size=10)
-        c2.alignment = Alignment(wrap_text=True)
 
     buf = io.BytesIO()
     wb.save(buf)

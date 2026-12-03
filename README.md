@@ -3,20 +3,17 @@
 - **線上即開版（iPhone / iPad / 桌面免安裝）**：<https://gemcodex.github.io/hkex-buyback-monitor/>
 - **即時股價與市值更新**：自動連線即時行情接口，逐隻顯示回購股份之**即時股價、即日升跌 %、即時總市值／港股流通市值、當日回購佔即時總市值比例（bps / %）**，並支援「按佔市值比」排序與每 60 秒自動刷新。
 
-專為香港投資者打造的中文 iPhone 應用程式與 PWA，自動連線港交所（HKEXnews）官方伺服器，找出每日主板股份購回報告（`SRRPTYYYYMMDD.xls`），對照港交所官方繁體中文證券名單進行翻譯、QA 核對，並一鍵匯出與現有每日監察完全一致的 **6 分頁中文 Excel（`.xlsx`）**。
+專為香港投資者打造的中文 iPhone 應用程式與 PWA，自動連線港交所（HKEXnews）官方伺服器，找出每日主板股份購回報告（`SRRPTYYYYMMDD.xls`），對照港交所官方繁體中文證券名單進行翻譯、QA 核對，並一鍵匯出精簡實用的 **3 分頁繁體中文 Excel（`.xlsx`，附 AutoFilter 篩選排序）**。
 
 ---
 
-## 一、匯出中文 Excel 標準格式（與現有監察 100% 一致）
+## 一、匯出中文 Excel 標準格式（3 分頁・含篩選排序）
 
 1. **檔名格式**：`HKEX_股份回購分析_登載日_YYYY-MM-DD_交易日_YYYY-MM-DD.xlsx`
-2. **六個標準工作表**：
-   - `完整回購資料`：目標交易日紀錄（保留官方順序，凍結 `D6`，A:M 共 13 欄）
+2. **三個中文工作表（均於第 5 列標題啟用 Excel AutoFilter 篩選排序，凍結 `D6`，A:M 共 13 欄）**：
+   - `完整回購資料`：目標交易日紀錄（保留官方順序，可自由按任一欄位排序或篩選）
    - `按累計比例排序`：按「累計回購佔授權決議日已發行股本比例」由高至低排序（空白置後按股號升序）
    - `按原幣回購金額排序`：先按幣種分組（HKD 優先，再 RMB，其餘原幣在後），組內按原幣回購總代價由高至低排序
-   - `官方原始欄位`：完整保留港交所 `.xls` 全部原始列（含補報紀錄、附註及免責聲明）
-   - `欄位翻譯對照`：A 至 M 13 欄與官方欄位口徑對照表
-   - `來源與說明`：官方來源 URL、檔案大小、SHA256、日期分布、分幣種回購總額及完整 QA 核對（繁中名稱缺口、最高價 ≥ 最低價、VWAP 範圍例外、註銷＋庫存核對、百分比異常）
 3. **數字與版面規範（按 2026-11-29 最新標準）**：
    - **回購總代價原幣（D 欄）**：整數千位分隔 `#,##0`（底層保留完整小數精度）
    - **最高價／最低價（F、G 欄）**：固定顯示兩位小數 `#,##0.00`（底層保留完整精度）
@@ -59,7 +56,7 @@ python3 pwa/tests/test_parity.py
 - **零第三方套件依賴**：
   - `OLE2Reader.swift`＋`BIFF8XLSParser.swift`：純 Swift 解析港交所官方二進制 `.xls` 檔案。
   - `BuybackAnalyzer.swift`：內建完整繁中映射、雙排序與 QA 核對。
-  - `XLSXExporter.swift`：純 Swift 產生標準 OOXML 6 分頁 `.xlsx` 並喚起 iOS 原生 `UIActivityViewController` 分享。
+  - `XLSXExporter.swift`：純 Swift 產生標準 OOXML 3 分頁中文 `.xlsx`（含 AutoFilter 篩選排序）並喚起 iOS 原生 `UIActivityViewController` 分享。
 
 ### 安裝至 iPhone 步驟
 1. 在 Mac 上以 **Xcode 15 或以上** 雙擊開啟 `ios/HKEXBuybackApp.xcodeproj`。
