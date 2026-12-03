@@ -1,5 +1,5 @@
-const CACHE_NAME = "hkex-buyback-pwa-v1";
-const SHELL_ASSETS = ["/", "/index.html", "/styles.css", "/app.js", "/manifest.json", "/icon.svg"];
+const CACHE_NAME = "hkex-buyback-pwa-v2";
+const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -18,15 +18,22 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
-  if (url.pathname.startsWith("/api/")) {
-    // Network-first for live HKEX API calls
-    event.respondWith(
-      fetch(event.request).catch(() => caches.match(event.request))
-    );
+  if (url.origin !== self.location.origin) {
+    // Let cross-origin live quote APIs (qt.gtimg.cn, FX API) hit network directly
     return;
   }
+  // Network-first for app shell and buyback data, fallback to cache offline
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((res) => {
+        if (res && res.ok) {
+          const clone = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return res;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

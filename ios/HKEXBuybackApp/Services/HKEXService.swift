@@ -157,6 +157,56 @@ actor HKEXService {
         return result
     }
 
+    func fetchLiveQuotes(codes: [String]) async -> [String: LiveStockQuote] {
+        let uniqueCodes = Array(Set(codes)).sorted()
+        guard !uniqueCodes.isEmpty else { return [:] }
+        var result: [String: LiveStockQuote] = [:]
+        let chunkSize = 40
+        let gbEnc = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+
+        for start in stride(from: 0, to: uniqueCodes.count, by: chunkSize) {
+            let slice = uniqueCodes[start..<min(start + chunkSize, uniqueCodes.count)]
+            let query = slice.map { "hk\($0)" }.joined(separator: ",")
+            guard let url = URL(string: "https://qt.gtimg.cn/q=\(query)") else { continue }
+            do {
+                let (data, resp) = try await session.data(from: url)
+                guard (resp as? HTTPURLResponse)?.statusCode == 200 else { continue }
+                let text = String(data: data, encoding: String.Encoding(rawValue: gbEnc))
+                    ?? String(data: data, encoding: .utf8)
+                    ?? ""
+                for line in text.components(separatedBy: "\n") {
+                    guard let eqIdx = line.firstIndex(of: "="),
+                          line.contains("v_hk") else { continue }
+                    let keyPart = String(line[..<eqIdx]).trimmingCharacters(in: .whitespaces)
+                    let code = String(keyPart.suffix(5))
+                    let valPart = line[line.index(after: eqIdx)...]
+                        .trimmingCharacters(in: CharacterSet(charactersIn: "\";\r "))
+                    let parts = valPart.components(separatedBy: "~")
+                    guard parts.count >= 46,
+                          let price = Double(parts[3]), price > 0 else { continue }
+                    let prevClose = Double(parts[4])
+                    let chgPct = Double(parts[32]) ?? 0.0
+                    let hkYi = Double(parts[44])
+                    let totalYi = Double(parts[45]) ?? hkYi
+                    let quoteCurr = parts.count >= 3 ? parts[parts.count - 3] : "HKD"
+                    result[code] = LiveStockQuote(
+                        code: code,
+                        price: price,
+                        prevClose: prevClose,
+                        changePct: chgPct,
+                        hkMktCapYi: hkYi,
+                        totalMktCapYi: totalYi,
+                        currency: quoteCurr,
+                        quoteTime: parts[30]
+                    )
+                }
+            } catch {
+                continue
+            }
+        }
+        return result
+    }
+
     private func headExists(url: URL) async -> Bool {
         var req = URLRequest(url: url)
         req.httpMethod = "HEAD"

@@ -2,10 +2,30 @@ import SwiftUI
 
 struct BuybackDetailSheet: View {
     let record: BuybackRecord
+    var quote: LiveStockQuote? = nil
+    var buybackMcapRatio: Double? = nil
     @Environment(\.dismiss) private var dismiss
 
     private var unit: String {
         BuybackFormatter.currencyUnitZh(record.currency)
+    }
+
+    private var liveRows: [(String, String)] {
+        guard let q = quote else {
+            return [("即時股價與市值", "連線更新中…")]
+        }
+        let sym = q.currency.uppercased() == "CNY" ? "¥" : "HK$"
+        let sign = q.changePct >= 0 ? "+" : ""
+        let ratioStr = buybackMcapRatio.map {
+            String(format: "%.2f bps（%.4f%%）", $0 * 10000.0, $0 * 100.0)
+        } ?? "—"
+        return [
+            ("即時股價", "\(sym)\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"),
+            ("即時總市值", BuybackFormatter.formatMktCapYi(q.totalMktCapYi, currency: q.currency)),
+            ("港股流通市值", BuybackFormatter.formatMktCapYi(q.hkMktCapYi, currency: q.currency)),
+            ("當日回購佔即時總市值", ratioStr),
+            ("報價更新時間", q.quoteTime),
+        ]
     }
 
     private var rows: [(String, String)] {
@@ -43,6 +63,22 @@ struct BuybackDetailSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    ForEach(liveRows, id: \.0) { label, value in
+                        HStack(alignment: .top, spacing: 12) {
+                            Text(label)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                            Spacer()
+                            Text(value)
+                                .font(.subheadline.weight(.semibold).monospacedDigit())
+                                .multilineTextAlignment(.trailing)
+                        }
+                    }
+                } header: {
+                    Text("即時股價與市值對照")
+                }
+
                 Section {
                     ForEach(rows, id: \.0) { label, value in
                         HStack(alignment: .top, spacing: 12) {

@@ -2,17 +2,17 @@
 <html lang="zh-Hant-HK">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0" />
-  <title>港股回購監察｜港交所主板官方報表</title>
-  <meta name="description" content="專門監察香港聯交所主板股份回購，自動抓取港交所官方回購 Excel 並翻譯為標準 6 分頁繁體中文 Excel。" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>港股回購監察｜HKEX 主板即時股價與市值</title>
+  <meta name="description" content="監察香港聯交所主板每日股份回購，整合即時股價、即時市值、回購佔市值比例，並一鍵匯出標準 6 分頁繁體中文 Excel。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="港股回購" />
   <meta name="theme-color" content="#1F4E78" />
-  <link rel="manifest" href="/manifest.json" />
-  <link rel="apple-touch-icon" href="/icon.svg" />
-  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-  <link rel="stylesheet" href="/styles.css" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
   <div class="app-shell">
@@ -23,9 +23,10 @@
           <span class="brand-badge">HKEX 主板</span>
         </h1>
         <div class="header-actions">
+          <a href="https://gemcodex.github.io/stock-research-models/" class="icon-btn link-btn" title="前往股票研究模型總庫">模型庫 ↗</a>
           <button id="btn-qa" class="icon-btn" type="button" title="來源與核對">核對</button>
           <button id="btn-theme" class="icon-btn" type="button" title="切換深淺色">外觀</button>
-          <button id="btn-refresh" class="icon-btn" type="button" title="重新抓取">更新</button>
+          <button id="btn-refresh" class="icon-btn" type="button" title="重新抓取報告與即時股價">更新</button>
         </div>
       </div>
     </header>
@@ -42,6 +43,21 @@
         <div class="date-pills" id="date-pills"></div>
       </section>
 
+      <!-- Live Stock Price & Market Cap Status Strip -->
+      <section class="live-quote-bar" id="live-quote-bar" aria-label="即時股價與市值更新狀態">
+        <div class="live-quote-left">
+          <span class="live-dot loading" id="live-dot"></span>
+          <span class="live-status-text tabular" id="live-status-text">正在連線即時股價與市值接口…</span>
+        </div>
+        <div class="live-quote-actions">
+          <label class="auto-toggle" title="每 60 秒自動刷新即時股價與市值">
+            <input type="checkbox" id="chk-auto-quote" checked />
+            <span>自動更新</span>
+          </label>
+          <button id="btn-quote-refresh" class="mini-btn" type="button">刷新股價</button>
+        </div>
+      </section>
+
       <!-- Summary 2x2 Grid -->
       <section class="summary-grid" id="summary-grid" aria-label="當日回購統計">
         <div class="stat-card">
@@ -55,8 +71,8 @@
           <div class="stat-sub tabular" id="rmb-shares">載入中…</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label"><span>目標交易日紀錄</span><span id="target-date-badge" class="tabular">—</span></div>
-          <div class="stat-value tabular" id="record-count">—</div>
+          <div class="stat-label"><span>回購公司即時總市值</span><span id="target-date-badge" class="tabular">—</span></div>
+          <div class="stat-value tabular" id="live-mcap-sum">—</div>
           <div class="stat-sub tabular" id="unique-codes">—</div>
         </div>
         <div class="stat-card clickable" id="qa-card" role="button" tabindex="0">
@@ -69,9 +85,10 @@
         </div>
       </section>
 
-      <!-- 3-Sheet Segmented Control -->
-      <div class="segmented" role="tablist" aria-label="排序方式">
+      <!-- 4-Sheet Segmented Control -->
+      <div class="segmented seg-4" role="tablist" aria-label="排序方式">
         <button class="seg-btn active" data-tab="amount" role="tab" aria-selected="true">按原幣金額</button>
+        <button class="seg-btn" data-tab="mcap_pct" role="tab" aria-selected="false">按佔市值比</button>
         <button class="seg-btn" data-tab="pct" role="tab" aria-selected="false">按累計比例</button>
         <button class="seg-btn" data-tab="raw" role="tab" aria-selected="false">完整資料</button>
       </div>
@@ -83,7 +100,7 @@
             id="search-input"
             class="search-input"
             type="search"
-            placeholder="搜尋五位股號或中英文名稱（如 09992、泡泡瑪特）"
+            placeholder="搜尋五位股號或中英文名稱（如 00700、騰訊、00883）"
             autocomplete="off"
           />
           <button id="search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
@@ -100,7 +117,7 @@
 
       <!-- Records List -->
       <section class="list-container" id="list-container" aria-label="股份回購清單">
-        <div class="status-box">正在連線港交所官方伺服器讀取回購 Excel…</div>
+        <div class="status-box">正在讀取港交所官方主板回購報告…</div>
       </section>
     </main>
   </div>
@@ -143,6 +160,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="/app.js"></script>
+  <script src="./app.js"></script>
 </body>
 </html>

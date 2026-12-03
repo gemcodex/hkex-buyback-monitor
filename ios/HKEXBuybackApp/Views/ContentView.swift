@@ -12,6 +12,7 @@ final class BuybackViewModel: ObservableObject {
     @Published var searchText: String = ""
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
+    @Published var liveQuotes: [String: LiveStockQuote] = [:]
 
     private static let hktFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -21,11 +22,33 @@ final class BuybackViewModel: ObservableObject {
         return f
     }()
 
+    func buybackMcapRatio(for rec: BuybackRecord) -> Double? {
+        guard let q = liveQuotes[rec.code],
+              let mcapYi = q.totalMktCapYi, mcapYi > 0,
+              let agg = rec.aggregatePrice else { return nil }
+        let fxToHkd: [String: Double] = ["HKD": 1.0, "RMB": 1.09, "CNY": 1.09, "USD": 7.78, "GBP": 9.85, "EUR": 8.35]
+        let mcapHkd = (mcapYi * 100_000_000.0) * (fxToHkd[q.currency.uppercased()] ?? 1.0)
+        let aggHkd = agg * (fxToHkd[rec.currency.uppercased()] ?? 1.0)
+        guard mcapHkd > 0 else { return nil }
+        return aggHkd / mcapHkd
+    }
+
     var filteredRecords: [BuybackRecord] {
         guard let report else { return [] }
         let base: [BuybackRecord]
         switch selectedTab {
         case .byAmount: base = report.sortedByAmount
+        case .byMcapPct:
+            base = report.targetRecords.sorted { a, b in
+                let ra = buybackMcapRatio(for: a)
+                let rb = buybackMcapRatio(for: b)
+                switch (ra, rb) {
+                case let (x?, y?): return x != y ? x > y : a.code < b.code
+                case (_?, nil): return true
+                case (nil, _?): return false
+                case (nil, nil): return a.code < b.code
+                }
+            }
         case .byPct: base = report.sortedByPct
         case .officialOrder: base = report.targetRecords
         }
@@ -61,6 +84,15 @@ final class BuybackViewModel: ObservableObject {
         }
     }
 
+    func refreshQuotes() async {
+        guard let report else { return }
+        let codes = report.targetRecords.map(\.code)
+        let fetched = await HKEXService.shared.fetchLiveQuotes(codes: codes)
+        if !fetched.isEmpty {
+            liveQuotes.merge(fetched) { _, new in new }
+        }
+    }
+
     func loadReport(publishDate: String?, forceRefresh: Bool = false) async {
         isLoading = true
         errorMessage = nil
@@ -77,6 +109,7 @@ final class BuybackViewModel: ObservableObject {
             if !availableCurrencies.contains(selectedCurrency) {
                 selectedCurrency = "ALL"
             }
+            Task { await refreshQuotes() }
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -142,7 +175,11 @@ struct ContentView: View {
                 }
             }
             .sheet(item: $selectedRecord) { rec in
-                BuybackDetailSheet(record: rec)
+                BuybackDetailSheet(
+                    record: rec,
+                    quote: vm.liveQuotes[rec.code],
+                    buybackMcapRatio: vm.buybackMcapRatio(for: rec)
+                )
             }
             .sheet(isPresented: $showingQA) {
                 if let report = vm.report {
@@ -363,7 +400,11 @@ struct ContentView: View {
                     .padding(.vertical, 32)
             } else {
                 ForEach(vm.filteredRecords) { record in
-                    BuybackRowView(record: record)
+                    BuybackRowView(
+                        record: record,
+                        quote: vm.liveQuotes[record.code],
+                        buybackMcapRatio: vm.buybackMcapRatio(for: record)
+                    )
                         .onTapGesture {
                             selectedRecord = record
                         }

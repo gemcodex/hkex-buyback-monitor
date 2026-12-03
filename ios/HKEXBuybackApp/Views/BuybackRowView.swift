@@ -2,6 +2,8 @@ import SwiftUI
 
 struct BuybackRowView: View {
     let record: BuybackRecord
+    var quote: LiveStockQuote? = nil
+    var buybackMcapRatio: Double? = nil
 
     private var priceRangeText: String {
         guard let hi = record.highPrice, let lo = record.lowPrice else { return "—" }
@@ -9,6 +11,19 @@ struct BuybackRowView: View {
             return BuybackFormatter.formatPrice(hi)
         }
         return "\(BuybackFormatter.formatPrice(lo)) – \(BuybackFormatter.formatPrice(hi))"
+    }
+
+    private var livePriceText: String {
+        guard let q = quote else { return "載入中…" }
+        let sym = q.currency.uppercased() == "CNY" ? "¥" : "HK$"
+        let sign = q.changePct > 0 ? "+" : ""
+        return "\(sym)\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"
+    }
+
+    private var liveRatioText: String {
+        guard let r = buybackMcapRatio else { return "—" }
+        let bps = r * 10000.0
+        return bps >= 100 ? String(format: "%.2f%%", r * 100.0) : String(format: "%.2f bps", bps)
     }
 
     var body: some View {
@@ -66,7 +81,20 @@ struct BuybackRowView: View {
                 }
             }
 
-            Divider()
+            HStack(spacing: 0) {
+                metricColumn(title: "即時股價", value: livePriceText)
+                Spacer()
+                metricColumn(
+                    title: "即時總市值",
+                    value: BuybackFormatter.formatMktCapYi(quote?.totalMktCapYi, currency: quote?.currency ?? "HKD")
+                )
+                Spacer()
+                metricColumn(title: "當日佔市值", value: liveRatioText, align: .trailing)
+            }
+            .padding(.horizontal, 9)
+            .padding(.vertical, 6)
+            .background(Color(.tertiarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
 
             HStack(spacing: 0) {
                 metricColumn(title: "回購股數", value: "\(BuybackFormatter.formatInt(record.shares)) 股")

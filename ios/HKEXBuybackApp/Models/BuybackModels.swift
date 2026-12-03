@@ -2,10 +2,22 @@ import Foundation
 
 enum BuybackSortTab: String, CaseIterable, Identifiable {
     case byAmount = "按原幣金額"
+    case byMcapPct = "按佔市值比"
     case byPct = "按累計比例"
     case officialOrder = "完整資料"
 
     var id: String { rawValue }
+}
+
+struct LiveStockQuote: Hashable {
+    let code: String
+    let price: Double
+    let prevClose: Double?
+    let changePct: Double
+    let hkMktCapYi: Double?
+    let totalMktCapYi: Double?
+    let currency: String
+    let quoteTime: String
 }
 
 struct BuybackRecord: Identifiable, Hashable {
@@ -170,5 +182,16 @@ enum BuybackFormatter {
         if c == "HKD" { return (0, c) }
         if c == "RMB" { return (1, c) }
         return (2, c)
+    }
+
+    static func formatMktCapYi(_ yi: Double?, currency: String = "HKD") -> String {
+        guard let yi, yi > 0 else { return "—" }
+        let unit = currency.uppercased() == "CNY" ? "億人民幣" : "億港元"
+        if yi >= 10000 {
+            return String(format: "%.2f 萬%@", yi / 10000.0, unit)
+        } else if yi >= 100 {
+            return String(format: "%.1f %@", yi, unit)
+        }
+        return String(format: "%.2f %@", yi, unit)
     }
 }

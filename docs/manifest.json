@@ -1,0 +1,19 @@
+{
+  "name": "港股回購監察｜HKEX 主板即時股價與市值",
+  "short_name": "港股回購",
+  "description": "專為香港投資者打造的港交所官方主板股份回購監察、即時股價與市值對照及中文 Excel 匯出工具",
+  "start_url": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#1F4E78",
+  "lang": "zh-HK",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
