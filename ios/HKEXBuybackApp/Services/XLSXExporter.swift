@@ -1,6 +1,6 @@
 import Foundation
 
-/// Pure Swift OOXML (.xlsx) generator producing the exact 6-sheet HKEX Chinese buyback workbook.
+/// Pure Swift OOXML (.xlsx) generator producing the 3-sheet HKEX Chinese buyback workbook with AutoFilter sorting.
 /// Zero external dependencies; opens natively in Microsoft Excel, Apple Numbers, and Google Sheets.
 enum XLSXExporter {
     private static let analysisHeaders = [
@@ -23,10 +23,6 @@ enum XLSXExporter {
         18, 12, 24, 16, 16, 11, 11, 9, 14, 16, 16, 16, 12
     ]
 
-    private static let officialColWidths: [Double] = [
-        46, 10, 10, 14, 18, 18, 18, 18, 18, 18, 18, 18, 18, 18
-    ]
-
     // Cell style indices matching stylesXML() below:
     // 0: Default
     // 1: Title (Arial 14 bold #1F1F1F)
@@ -38,11 +34,6 @@ enum XLSXExporter {
     // 7: Integer #,##0 right + thin gray top/bottom
     // 8: Price #,##0.00 right + thin gray top/bottom
     // 9: Text General center + thin gray top/bottom
-    // 10: Raw Header (Arial 9 bold #FFFFFF, fill #1F4E78, wrap)
-    // 11: Raw Data (Arial 9 #1F1F1F)
-    // 12: Plain Arial 10 center
-    // 13: Plain Arial 10 left wrap
-    // 14: Plain Arial 10 left
 
     static func export(report: BuybackReportResult) -> Data {
         let sheet1 = buildAnalysisSheetXML(
@@ -60,9 +51,6 @@ enum XLSXExporter {
             report: report,
             records: report.sortedByAmount
         )
-        let sheet4 = buildOfficialRawSheetXML(rows: report.officialRows)
-        let sheet5 = buildFieldMappingSheetXML(report: report)
-        let sheet6 = buildSourceInfoSheetXML(report: report)
 
         let entries: [(String, Data)] = [
             ("[Content_Types].xml", Data(contentTypesXML().utf8)),
@@ -73,9 +61,6 @@ enum XLSXExporter {
             ("xl/worksheets/sheet1.xml", Data(sheet1.utf8)),
             ("xl/worksheets/sheet2.xml", Data(sheet2.utf8)),
             ("xl/worksheets/sheet3.xml", Data(sheet3.utf8)),
-            ("xl/worksheets/sheet4.xml", Data(sheet4.utf8)),
-            ("xl/worksheets/sheet5.xml", Data(sheet5.utf8)),
-            ("xl/worksheets/sheet6.xml", Data(sheet6.utf8)),
         ]
         return SimpleZipWriter.archive(entries: entries)
     }
@@ -86,14 +71,6 @@ enum XLSXExporter {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(report.xlsxFilename)
         try data.write(to: url, options: .atomic)
-        return url
-    }
-
-    static func exportRawXLSToTemporaryFile(report: BuybackReportResult) throws -> URL {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("HKEXBuybackExports", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let url = dir.appendingPathComponent(report.xlsFilename)
-        try report.rawBytes.write(to: url, options: .atomic)
         return url
     }
 
@@ -186,167 +163,9 @@ enum XLSXExporter {
             xml += "</row>"
         }
 
-        xml += "</sheetData></worksheet>"
-        return xml
-    }
-
-    private static func buildOfficialRawSheetXML(rows: [[String?]]) -> String {
-        var xml = """
-        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-        <sheetViews>
-          <sheetView showGridLines="0" workbookViewId="0">
-            <pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/>
-          </sheetView>
-        </sheetViews>
-        <cols>
-        """
-        for (i, w) in officialColWidths.enumerated() {
-            xml += "<col min=\"\(i + 1)\" max=\"\(i + 1)\" width=\"\(w)\" customWidth=\"1\"/>"
-        }
-        xml += "</cols><sheetData>"
-
-        for (rIdx, row) in rows.enumerated() {
-            let r = rIdx + 1
-            let isHeader = (r == 5)
-            let hasContent = row.contains { $0 != nil && !($0?.isEmpty ?? true) }
-            if !hasContent && !isHeader { continue }
-            xml += isHeader ? "<row r=\"\(r)\" ht=\"95\" customHeight=\"1\">" : "<row r=\"\(r)\">"
-            for (cIdx, val) in row.enumerated() {
-                guard let val, !val.isEmpty else {
-                    if isHeader {
-                        xml += emptyCell("\(colLetter(cIdx + 1))\(r)", style: 10)
-                    }
-                    continue
-                }
-                xml += strCell("\(colLetter(cIdx + 1))\(r)", val, style: isHeader ? 10 : 11)
-            }
-            xml += "</row>"
-        }
-        xml += "</sheetData></worksheet>"
-        return xml
-    }
-
-    private static func buildFieldMappingSheetXML(report: BuybackReportResult) -> String {
-        let gapNote = report.qa.missingZhNames == 0
-            ? "未匹配時保留英文；本輪未有缺口"
-            : "未匹配時保留英文；本輪缺口\(report.qa.missingZhNames)筆"
-        let rows: [(String, String, String, String)] = [
-            ("A", "累計回購佔授權決議日已發行股本比例", "N欄", "官方百分比除以100後以百分比格式顯示"),
-            ("B", "五位文字股號", "B欄", "固定五位文字股號"),
-            ("C", "官方核實繁體中文公司名稱", "官方繁中證券名單", gapNote),
-            ("D", "回購總代價原幣", "H欄", "按原幣保存精度；畫面以整數千位分隔顯示"),
-            ("E", "回購股數", "E欄", "當筆回購股數，不按股號去重"),
-            ("F", "最高價", "F欄", "原幣每股最高價（畫面固定顯示兩位小數，保留底層精度）"),
-            ("G", "最低價", "G欄", "原幣每股最低價（畫面固定顯示兩位小數，保留底層精度）"),
-            ("H", "幣種", "F／G／H欄貨幣前綴", "HKD、RMB或其他原幣"),
-            ("I", "方式", "I欄", "官方回購方式"),
-            ("J", "擬註銷", "K欄", "多筆同公司同幣種時，官方只在最後一筆顯示彙總"),
-            ("K", "庫存股", "L欄", "多筆同公司同幣種時，官方只在最後一筆顯示彙總"),
-            ("L", "授權下累計回購股數", "M欄", "授權下累計回購股數"),
-            ("M", "證券類別", "C欄", "證券類別"),
-        ]
-
-        var xml = """
-        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-        <sheetViews>
-          <sheetView showGridLines="0" workbookViewId="0">
-            <pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/>
-          </sheetView>
-        </sheetViews>
-        <cols>
-          <col min="1" max="1" width="12" customWidth="1"/>
-          <col min="2" max="2" width="30" customWidth="1"/>
-          <col min="3" max="3" width="27" customWidth="1"/>
-          <col min="4" max="4" width="58" customWidth="1"/>
-        </cols>
-        <sheetData>
-          <row r="2">\(strCell("A2", "欄位翻譯對照", style: 1))</row>
-          <row r="5">
-            \(strCell("A5", "分析欄", style: 3))
-            \(strCell("B5", "中文欄名", style: 3))
-            \(strCell("C5", "官方原始欄／口徑", style: 3))
-            \(strCell("D5", "說明", style: 3))
-          </row>
-        """
-        for (i, item) in rows.enumerated() {
-            let r = 6 + i
-            xml += "<row r=\"\(r)\">"
-            xml += strCell("A\(r)", item.0, style: 12)
-            xml += strCell("B\(r)", item.1, style: 14)
-            xml += strCell("C\(r)", item.2, style: 14)
-            xml += strCell("D\(r)", item.3, style: 13)
-            xml += "</row>"
-        }
-        xml += "</sheetData></worksheet>"
-        return xml
-    }
-
-    private static func buildSourceInfoSheetXML(report: BuybackReportResult) -> String {
-        let distJSON = "{" + report.dateDistribution.map { "\"\($0.date)\":\($0.count)" }.joined(separator: ",") + "}"
-        var items: [(String, Any)] = [
-            ("官方來源", report.sourceURL.absoluteString),
-            ("登載日", report.publishDate),
-            ("目標交易日", report.targetTradingDate),
-            ("官方原始檔大小（bytes）", report.rawBytes.count),
-            ("官方原始檔SHA256", report.sha256),
-            ("官方全部資料列", report.allRecords.count),
-            ("目標交易日紀錄", report.targetRecords.count),
-            ("目標交易日唯一股號", report.targetUniqueCodes),
-            ("補報紀錄", report.lateRecords.count),
-            ("日期分布", distJSON),
-        ]
-        for s in report.currencyTotals {
-            items.append(("\(s.currency)回購總代價", s.totalAmount))
-            items.append(("\(s.currency)回購股數", s.totalShares))
-        }
-        items.append(contentsOf: [
-            ("繁中名稱缺口", report.qa.missingZhNames),
-            ("最高價≥最低價異常", report.qa.highLtLowErrors),
-            ("VWAP範圍例外", report.qa.vwapExceptionCount),
-            ("VWAP例外說明", report.qa.vwapExceptionNotes),
-            ("註銷＋庫存核對失敗", report.qa.cancelTreasuryFailed),
-            ("註銷＋庫存可核對紀錄", report.qa.cancelTreasuryCheckable),
-            ("註銷／庫存空白紀錄", report.qa.cancelTreasuryBlank),
-            ("百分比格式異常", report.qa.pctFormatAnomaly),
-            ("分析表欄數", "A:M共13欄；N/O永久取消"),
-            ("補報處理", "官方原始資料完整保留；前三張分析表只納入目標交易日。"),
-        ])
-
-        var xml = """
-        <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-        <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-        <sheetViews>
-          <sheetView showGridLines="0" workbookViewId="0">
-            <pane ySplit="5" topLeftCell="A6" activePane="bottomLeft" state="frozen"/>
-          </sheetView>
-        </sheetViews>
-        <cols>
-          <col min="1" max="1" width="28" customWidth="1"/>
-          <col min="2" max="2" width="92" customWidth="1"/>
-        </cols>
-        <sheetData>
-          <row r="2">\(strCell("A2", "來源與說明", style: 1))</row>
-          <row r="5">
-            \(strCell("A5", "項目", style: 3))
-            \(strCell("B5", "內容", style: 3))
-          </row>
-        """
-        for (i, item) in items.enumerated() {
-            let r = 6 + i
-            xml += "<row r=\"\(r)\">"
-            xml += strCell("A\(r)", item.0, style: 14)
-            if let num = item.1 as? Int {
-                xml += numCell("B\(r)", Double(num), style: 13)
-            } else if let dbl = item.1 as? Double {
-                xml += numCell("B\(r)", dbl, style: 13)
-            } else {
-                xml += strCell("B\(r)", String(describing: item.1), style: 13)
-            }
-            xml += "</row>"
-        }
-        xml += "</sheetData></worksheet>"
+        let lastRow = max(5, 5 + records.count)
+        let lastCol = colLetter(analysisHeaders.count)
+        xml += "</sheetData><autoFilter ref=\"A5:\(lastCol)\(lastRow)\"/></worksheet>"
         return xml
     }
 
@@ -363,9 +182,6 @@ enum XLSXExporter {
           <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
           <Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
           <Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-          <Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-          <Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
-          <Override PartName="/xl/worksheets/sheet6.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
         </Types>
         """
     }
@@ -387,9 +203,6 @@ enum XLSXExporter {
             <sheet name="完整回購資料" sheetId="1" r:id="rId1"/>
             <sheet name="按累計比例排序" sheetId="2" r:id="rId2"/>
             <sheet name="按原幣回購金額排序" sheetId="3" r:id="rId3"/>
-            <sheet name="官方原始欄位" sheetId="4" r:id="rId4"/>
-            <sheet name="欄位翻譯對照" sheetId="5" r:id="rId5"/>
-            <sheet name="來源與說明" sheetId="6" r:id="rId6"/>
           </sheets>
         </workbook>
         """
@@ -402,10 +215,7 @@ enum XLSXExporter {
           <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
           <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>
           <Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>
-          <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>
-          <Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>
-          <Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet6.xml"/>
-          <Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+          <Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
         </Relationships>
         """
     }

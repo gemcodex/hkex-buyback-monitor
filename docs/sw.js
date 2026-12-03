@@ -1,4 +1,4 @@
-const CACHE_NAME = "hkex-buyback-pwa-v2";
+const CACHE_NAME = "hkex-buyback-pwa-v3";
 const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (event) => {
