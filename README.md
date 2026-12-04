@@ -1,7 +1,7 @@
-# 港股回購監察（HKEX 主板中文 iPhone App & PWA · 私人密碼鎖版）
+# 港股回購監察（HKEX 主板中文 iPhone App & PWA · 即時股價與市值升級版）
 
-> **私隱模式啟用中**：本儲存庫已設為 **Private**，並已下架公開的 GitHub Pages 網址。PWA 版已內建伺服器端密碼驗證（`ACCESS_PASSWORD`），僅供個人於 iPhone／電腦私人使用。
-
+- **線上即開版（iPhone / iPad / 桌面免安裝）**：<https://gemcodex.github.io/hkex-buyback-monitor/>
+- **油企研究模型總控台**：<https://gemcodex.github.io/oil-research/>
 - **即時股價與市值更新**：自動連線即時行情接口，逐隻顯示回購股份之**即時股價、即日升跌 %、即時總市值／港股流通市值、當日回購佔即時總市值比例（bps / %）**，並支援「按佔市值比」排序與每 60 秒自動刷新。
 
 專為香港投資者打造的中文 iPhone 應用程式與 PWA，自動連線港交所（HKEXnews）官方伺服器，找出每日主板股份購回報告（`SRRPTYYYYMMDD.xls`），對照港交所官方繁體中文證券名單進行翻譯、QA 核對，並一鍵匯出與現有每日監察完全一致的 **6 分頁中文 Excel（`.xlsx`）**。
