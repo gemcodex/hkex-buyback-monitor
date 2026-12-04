@@ -1,6 +1,7 @@
-# 港股回購監察（HKEX 主板中文 iPhone App & PWA · 即時股價與市值升級版）
+# 港股回購監察（HKEX 主板中文 iPhone App & PWA · 私人密碼鎖版）
 
-- **線上即開版（iPhone / iPad / 桌面免安裝）**：<https://gemcodex.github.io/hkex-buyback-monitor/>
+> **私隱模式啟用中**：本儲存庫已設為 **Private**，並已下架公開的 GitHub Pages 網址。PWA 版已內建伺服器端密碼驗證（`ACCESS_PASSWORD`），僅供個人於 iPhone／電腦私人使用。
+
 - **即時股價與市值更新**：自動連線即時行情接口，逐隻顯示回購股份之**即時股價、即日升跌 %、即時總市值／港股流通市值、當日回購佔即時總市值比例（bps / %）**，並支援「按佔市值比」排序與每 60 秒自動刷新。
 
 專為香港投資者打造的中文 iPhone 應用程式與 PWA，自動連線港交所（HKEXnews）官方伺服器，找出每日主板股份購回報告（`SRRPTYYYYMMDD.xls`），對照港交所官方繁體中文證券名單進行翻譯、QA 核對，並一鍵匯出與現有每日監察完全一致的 **6 分頁中文 Excel（`.xlsx`）**。
@@ -25,17 +26,20 @@
 
 ---
 
-## 二、方案一：iPhone PWA 版（免 Mac、免 Xcode，Safari「加入主畫面」即用）
+## 二、方案一：iPhone 私人密碼鎖 PWA 版（免 Mac、免 Xcode，Safari「加入主畫面」即用）
 
 目錄：`pwa/`
 
-### 1. 一鍵免費部署到 Vercel（推薦，5 分鐘完成）
-1. 將本專案推送至你的 GitHub 儲存庫。
-2. 登入 [Vercel](https://vercel.com)，點選 **Add New Project** 並匯入此儲存庫。
-3. **Root Directory** 選擇 `pwa`，其餘保留預設，點選 **Deploy**。
-4. 部署完成後，在 **iPhone Safari** 開啟產生的 `https://你的專案.vercel.app` 網址。
-5. 點擊底部中間的 **「分享」圖示** → 選擇 **「加入主畫面」** → 點按「新增」。
-6. 桌面即會出現「港股回購」App 圖示，點擊即可全螢幕使用，並支援透過 iOS 原生分享選單將中文 `.xlsx` 直接儲存至「檔案」、AirDrop 或以 Excel／Numbers 開啟。
+### 1. 一鍵免費部署到 Vercel（3 分鐘完成、Keep GitHub Private）
+1. 確保本儲存庫 `gemcodex/hkex-buyback-monitor` 保持 **Private**。
+2. 以 GitHub 帳號登入免費的 [Vercel](https://vercel.com)，點選 **Add New Project** 並匯入此 Private 儲存庫。
+3. **Root Directory** 選擇 `pwa`。
+4. 在 **Environment Variables** 新增：
+   - `ACCESS_PASSWORD`：`你自己設定的私人解鎖密碼`（必填；未設定前網頁與 `/api/*` 會自動鎖定並回傳 503）。
+   - `MODELS_APP_URL`：*(選填)* 你部署好的私人 `stock-research-models` Vercel 網址，用於頁首「模型庫 ↗」一鍵跳轉。
+5. 點選 **Deploy**。完成後在 **iPhone Safari** 開啟產生的 `https://你的專案.vercel.app` 網址並輸入密碼解鎖（記住此裝置 1 年，可用 Face ID／密碼儲存）。
+6. 點擊底部中間的 **「分享」圖示** → 選擇 **「加入主畫面」** → 點按「新增」。
+7. 桌面即會出現全螢幕「港股回購」App 圖示，可透過 iOS 原生分享選單將中文 `.xlsx` 直接儲存至「檔案」、AirDrop 或以 Excel／Numbers 開啟；點擊頁首 **「鎖定」** 即可即時登出。
 
 ### 2. 本機測試啟動
 ```bash
