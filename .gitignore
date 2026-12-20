@@ -14,3 +14,7 @@ build/
 
 # Sample outputs (optional local generated files)
 sample_output/*.xls
+
+# Vercel & Node
+.vercel/
+node_modules/

@@ -24,6 +24,7 @@ self.addEventListener("fetch", (event) => {
     // Let cross-origin live quote APIs (qt.gtimg.cn, FX API) hit network directly
     return;
   }
+  if (url.pathname.startsWith("/__auth/") || url.pathname.startsWith("/go/")) return;
   // Network-first for app shell and buyback data, fallback to cache offline
   event.respondWith(
     fetch(event.request)
