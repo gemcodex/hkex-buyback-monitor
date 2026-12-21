@@ -443,27 +443,12 @@ struct ContentView: View {
                     exportError = error.localizedDescription
                 }
             } label: {
-                Label("匯出中文 Excel（6 分頁）", systemImage: "square.and.arrow.up")
+                Label("匯出中文 Excel（3 分頁・含排序）", systemImage: "square.and.arrow.up")
                     .font(.subheadline.weight(.bold))
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 12)
             }
             .buttonStyle(.borderedProminent)
-
-            Button {
-                do {
-                    let url = try XLSXExporter.exportRawXLSToTemporaryFile(report: report)
-                    shareFileItem = ShareFileItem(url: url)
-                } catch {
-                    exportError = error.localizedDescription
-                }
-            } label: {
-                Text("官方原檔")
-                    .font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.bordered)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)

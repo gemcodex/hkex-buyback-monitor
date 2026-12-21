@@ -41,7 +41,6 @@
     resultCount: document.getElementById("result-count"),
     listContainer: document.getElementById("list-container"),
     btnExportXlsx: document.getElementById("btn-export-xlsx"),
-    btnExportXls: document.getElementById("btn-export-xls"),
     btnRefresh: document.getElementById("btn-refresh"),
     btnQa: document.getElementById("btn-qa"),
     btnTheme: document.getElementById("btn-theme"),
@@ -629,37 +628,29 @@
     }
   }
 
-  async function exportFile(type) {
+  async function exportFile() {
     if (!state.report) return;
-    const isXlsx = type === "xlsx";
-    const btn = isXlsx ? els.btnExportXlsx : els.btnExportXls;
+    const btn = els.btnExportXlsx;
     const origText = btn.textContent;
     btn.disabled = true;
-    btn.textContent = isXlsx ? "正在準備中文 Excel…" : "下載中…";
+    btn.textContent = "正在準備中文 Excel…";
 
     try {
       const pubDate = state.report.publish_date;
       let res = null;
       if (!state.staticMode) {
-        res = await fetch(`./api/export/${type}?date=${encodeURIComponent(pubDate)}`);
+        res = await fetch(`./api/export/xlsx?date=${encodeURIComponent(pubDate)}`);
       }
       if (!res || !res.ok) {
-        res = await fetch(`./data/${type}/${encodeURIComponent(pubDate)}.${type}`);
+        res = await fetch(`./data/xlsx/${encodeURIComponent(pubDate)}.xlsx`);
       }
       if (!res.ok) {
-        if (!isXlsx && state.report.source_url) {
-          window.open(state.report.source_url, "_blank", "noopener");
-          showToast("已開啟港交所官方原檔連結");
-          return;
-        }
         throw new Error("匯出失敗，請重試");
       }
 
       const blob = await res.blob();
-      const filename = isXlsx ? state.report.xlsx_filename : state.report.xls_filename;
-      const mime = isXlsx
-        ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-        : "application/vnd.ms-excel";
+      const filename = state.report.xlsx_filename;
+      const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 
       const file = new File([blob], filename, { type: mime });
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -737,8 +728,7 @@
     renderList();
   });
 
-  els.btnExportXlsx.addEventListener("click", () => exportFile("xlsx"));
-  els.btnExportXls.addEventListener("click", () => exportFile("xls"));
+  els.btnExportXlsx.addEventListener("click", () => exportFile());
   els.btnRefresh.addEventListener("click", () => {
     showToast("正在重新讀取回購資料與即時股價…");
     loadReport(state.selectedDate);
