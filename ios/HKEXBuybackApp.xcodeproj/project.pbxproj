@@ -19,6 +19,15 @@
 		A10000100000000000000010 /* BuybackDetailSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000100000000000000010 /* BuybackDetailSheet.swift */; };
 		A10000110000000000000011 /* QASummarySheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000110000000000000011 /* QASummarySheet.swift */; };
 		A10000120000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000120000000000000012 /* Assets.xcassets */; };
+		A10000130000000000000013 /* ProDataModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000140000000000000014 /* ProDataModels.swift */; };
+		A10000140000000000000014 /* SubscriptionManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000150000000000000015 /* SubscriptionManager.swift */; };
+		A10000150000000000000015 /* ProDatabaseService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000160000000000000016 /* ProDatabaseService.swift */; };
+		A10000160000000000000016 /* ProSharedComponents.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000170000000000000017 /* ProSharedComponents.swift */; };
+		A10000170000000000000017 /* PaywallSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000180000000000000018 /* PaywallSheet.swift */; };
+		A10000180000000000000018 /* SignalComparisonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000190000000000000019 /* SignalComparisonView.swift */; };
+		A10000190000000000000019 /* ScreenerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000200000000000000020 /* ScreenerView.swift */; };
+		A10000200000000000000020 /* FinancialValuationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000210000000000000021 /* FinancialValuationView.swift */; };
+		A10000210000000000000021 /* AccountSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000220000000000000022 /* AccountSettingsView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +45,16 @@
 		B10000110000000000000011 /* QASummarySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QASummarySheet.swift; sourceTree = "<group>"; };
 		B10000120000000000000012 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B10000130000000000000013 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000140000000000000014 /* ProDataModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProDataModels.swift; sourceTree = "<group>"; };
+		B10000150000000000000015 /* SubscriptionManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionManager.swift; sourceTree = "<group>"; };
+		B10000160000000000000016 /* ProDatabaseService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProDatabaseService.swift; sourceTree = "<group>"; };
+		B10000170000000000000017 /* ProSharedComponents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProSharedComponents.swift; sourceTree = "<group>"; };
+		B10000180000000000000018 /* PaywallSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaywallSheet.swift; sourceTree = "<group>"; };
+		B10000190000000000000019 /* SignalComparisonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignalComparisonView.swift; sourceTree = "<group>"; };
+		B10000200000000000000020 /* ScreenerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenerView.swift; sourceTree = "<group>"; };
+		B10000210000000000000021 /* FinancialValuationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinancialValuationView.swift; sourceTree = "<group>"; };
+		B10000220000000000000022 /* AccountSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSettingsView.swift; sourceTree = "<group>"; };
+		B10000230000000000000023 /* HKEXBuybackPro.storekit */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = HKEXBuybackPro.storekit; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -66,6 +85,7 @@
 				D10000040000000000000004 /* Views */,
 				B10000120000000000000012 /* Assets.xcassets */,
 				B10000130000000000000013 /* Info.plist */,
+				B10000230000000000000023 /* HKEXBuybackPro.storekit */,
 			);
 			path = HKEXBuybackApp;
 			sourceTree = "<group>";
@@ -74,6 +94,7 @@
 			isa = PBXGroup;
 			children = (
 				B10000020000000000000002 /* BuybackModels.swift */,
+				B10000140000000000000014 /* ProDataModels.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -86,6 +107,8 @@
 				B10000050000000000000005 /* BuybackAnalyzer.swift */,
 				B10000060000000000000006 /* HKEXService.swift */,
 				B10000070000000000000007 /* XLSXExporter.swift */,
+				B10000150000000000000015 /* SubscriptionManager.swift */,
+				B10000160000000000000016 /* ProDatabaseService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -97,6 +120,12 @@
 				B10000090000000000000009 /* BuybackRowView.swift */,
 				B10000100000000000000010 /* BuybackDetailSheet.swift */,
 				B10000110000000000000011 /* QASummarySheet.swift */,
+				B10000170000000000000017 /* ProSharedComponents.swift */,
+				B10000180000000000000018 /* PaywallSheet.swift */,
+				B10000190000000000000019 /* SignalComparisonView.swift */,
+				B10000200000000000000020 /* ScreenerView.swift */,
+				B10000210000000000000021 /* FinancialValuationView.swift */,
+				B10000220000000000000022 /* AccountSettingsView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -181,15 +210,24 @@
 			files = (
 				A10000010000000000000001 /* HKEXBuybackApp.swift in Sources */,
 				A10000020000000000000002 /* BuybackModels.swift in Sources */,
+				A10000130000000000000013 /* ProDataModels.swift in Sources */,
 				A10000030000000000000003 /* OLE2Reader.swift in Sources */,
 				A10000040000000000000004 /* BIFF8XLSParser.swift in Sources */,
 				A10000050000000000000005 /* BuybackAnalyzer.swift in Sources */,
 				A10000060000000000000006 /* HKEXService.swift in Sources */,
 				A10000070000000000000007 /* XLSXExporter.swift in Sources */,
+				A10000140000000000000014 /* SubscriptionManager.swift in Sources */,
+				A10000150000000000000015 /* ProDatabaseService.swift in Sources */,
 				A10000080000000000000008 /* ContentView.swift in Sources */,
 				A10000090000000000000009 /* BuybackRowView.swift in Sources */,
 				A10000100000000000000010 /* BuybackDetailSheet.swift in Sources */,
 				A10000110000000000000011 /* QASummarySheet.swift in Sources */,
+				A10000160000000000000016 /* ProSharedComponents.swift in Sources */,
+				A10000170000000000000017 /* PaywallSheet.swift in Sources */,
+				A10000180000000000000018 /* SignalComparisonView.swift in Sources */,
+				A10000190000000000000019 /* ScreenerView.swift in Sources */,
+				A10000200000000000000020 /* FinancialValuationView.swift in Sources */,
+				A10000210000000000000021 /* AccountSettingsView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,7 +242,7 @@
 				COPY_PHASE_STRIP = NO;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
@@ -223,7 +261,7 @@
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
@@ -241,7 +279,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HKEXBuybackApp/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -265,7 +303,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HKEXBuybackApp/Info.plist;
-				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",

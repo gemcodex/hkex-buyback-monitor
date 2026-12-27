@@ -1,5 +1,12 @@
-const CACHE_NAME = "hkex-buyback-pwa-v3";
-const SHELL_ASSETS = ["./", "./index.html", "./styles.css", "./app.js", "./manifest.json", "./icon.svg"];
+const CACHE_NAME = "hkex-buyback-pwa-v6";
+const SHELL_ASSETS = [
+  "./",
+  "./index.html",
+  "./styles.css",
+  "./app.js",
+  "./manifest.json",
+  "./icon.svg"
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -17,24 +24,63 @@ self.addEventListener("activate", (event) => {
   self.clients.claim();
 });
 
+self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CLEAR_CACHE") {
+    event.waitUntil(
+      caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+        .then(() => {
+          if (event.ports && event.ports[0]) {
+            event.ports[0].postMessage({ cleared: true });
+          }
+        })
+    );
+  }
+});
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) {
-    // Let cross-origin live quote APIs (qt.gtimg.cn, FX API) hit network directly
+    // Cross-origin live quote / FX APIs always bypass SW cache
     return;
   }
   if (url.pathname.startsWith("/__auth/") || url.pathname.startsWith("/go/")) return;
-  // Network-first for app shell and buyback data, fallback to cache offline
+
+  // Network-first for data feeds & API responses so daily automated sync appears immediately
+  const isDataRequest =
+    url.pathname.includes("/data/") ||
+    url.pathname.includes("/api/") ||
+    url.pathname.endsWith(".json") ||
+    url.pathname.endsWith(".xlsx");
+
+  if (isDataRequest) {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Cache-first with background refresh for static app shell assets
   event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(event.request))
+    caches.match(event.request).then((cached) => {
+      const networkFetch = fetch(event.request)
+        .then((res) => {
+          if (res && res.ok) {
+            const clone = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return res;
+        })
+        .catch(() => cached);
+      return cached || networkFetch;
+    })
   );
 });

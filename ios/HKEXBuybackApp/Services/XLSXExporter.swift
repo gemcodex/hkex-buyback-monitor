@@ -4,9 +4,9 @@ import Foundation
 /// Zero external dependencies; opens natively in Microsoft Excel, Apple Numbers, and Google Sheets.
 enum XLSXExporter {
     private static let analysisHeaders = [
-        "累計回購佔授權決議日已發行股本比例",
-        "五位文字股號",
-        "官方核實繁體中文公司名稱",
+        "累計比例",
+        "股號",
+        "公司名稱",
         "回購總代價原幣",
         "回購股數",
         "最高價",
@@ -20,7 +20,7 @@ enum XLSXExporter {
     ]
 
     private static let analysisColWidths: [Double] = [
-        18, 12, 24, 16, 16, 11, 11, 9, 14, 16, 16, 16, 12
+        11.5, 8.5, 18.0, 15.0, 14.0, 10.0, 10.0, 8.0, 12.0, 14.0, 14.0, 15.0, 11.0
     ]
 
     // Cell style indices matching stylesXML() below:

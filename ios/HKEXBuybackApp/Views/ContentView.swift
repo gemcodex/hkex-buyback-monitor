@@ -122,7 +122,50 @@ final class BuybackViewModel: ObservableObject {
     }
 }
 
+/// Root 5-tab native SwiftUI shell for HKEX Buyback Monitor Pro.
 struct ContentView: View {
+    @State private var selectedRootTab: Int = 0
+
+    var body: some View {
+        TabView(selection: $selectedRootTab) {
+            TodayBuybackView(onSwitchTab: { selectedRootTab = $0 })
+                .tabItem {
+                    Label("今日回購", systemImage: "chart.bar.doc.horizontal.fill")
+                }
+                .tag(0)
+
+            SignalComparisonView()
+                .tabItem {
+                    Label("異動對比", systemImage: "arrow.left.arrow.right.circle.fill")
+                }
+                .tag(1)
+
+            ScreenerView()
+                .tabItem {
+                    Label("篩選搜尋", systemImage: "slider.horizontal.3")
+                }
+                .tag(2)
+
+            FinancialValuationView()
+                .tabItem {
+                    Label("財務估值", systemImage: "building.columns.fill")
+                }
+                .tag(3)
+
+            AccountSettingsView()
+                .tabItem {
+                    Label("Pro 帳戶", systemImage: "crown.fill")
+                }
+                .tag(4)
+        }
+    }
+}
+
+struct TodayBuybackView: View {
+    var onSwitchTab: ((Int) -> Void)? = nil
+
+    @EnvironmentObject private var proDB: ProDatabaseService
+    @EnvironmentObject private var subscription: SubscriptionManager
     @StateObject private var vm = BuybackViewModel()
     @State private var selectedRecord: BuybackRecord?
     @State private var showingQA = false
@@ -134,6 +177,7 @@ struct ContentView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
+                    proSyncBanner
                     dateHeaderCard
 
                     if let report = vm.report {
@@ -209,6 +253,44 @@ struct ContentView: View {
     }
 
     // MARK: - Subviews
+
+    private var proSyncBanner: some View {
+        Button {
+            onSwitchTab?(1)
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: subscription.isProUnlocked ? "externaldrive.fill.badge.checkmark" : "crown.fill")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundColor(subscription.isProUnlocked ? .green : .orange)
+
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(proDB.totalRecordsCount > 0
+                         ? "2024–至今歷史庫：\(BuybackFormatter.formatInt(proDB.totalRecordsCount)) 筆（\(BuybackFormatter.formatInt(proDB.totalCompaniesCount)) 隻）"
+                         : "2024–至今全量回購與估值資料庫")
+                        .font(.caption.weight(.bold).monospacedDigit())
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(proDB.isSyncing
+                         ? "正在背景同步最新交易日…"
+                         : "最後更新：\(proDB.lastUpdatedHKT) · 點按查看異動對比")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+
+                Spacer()
+
+                Image(systemName: "chevron.right")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
 
     private var dateHeaderCard: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -405,9 +487,9 @@ struct ContentView: View {
                         quote: vm.liveQuotes[record.code],
                         buybackMcapRatio: vm.buybackMcapRatio(for: record)
                     )
-                        .onTapGesture {
-                            selectedRecord = record
-                        }
+                    .onTapGesture {
+                        selectedRecord = record
+                    }
                 }
             }
         }

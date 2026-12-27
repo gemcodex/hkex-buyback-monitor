@@ -1,76 +1,56 @@
-# 港股回購監察（HKEX 主板中文 iPhone App & PWA · 即時股價與市值升級版）
+# 港股回購監察 Pro（HKEX 主板 2024 至今全量庫・五年三表 IFRS・iPhone App & PWA）
 
-- **線上即開版（iPhone / iPad / 桌面免安裝）**：<https://gemcodex.github.io/hkex-buyback-monitor/>
-- **油企研究模型總控台**：<https://gemcodex.github.io/oil-research/>
-- **即時股價與市值更新**：自動連線即時行情接口，逐隻顯示回購股份之**即時股價、即日升跌 %、即時總市值／港股流通市值、當日回購佔即時總市值比例（bps / %）**，並支援「按佔市值比」排序與每 60 秒自動刷新。
+**線上即開版（iPhone / iPad / 桌面免安裝）**：https://gemcodex.github.io/hkex-buyback-monitor/
 
-專為香港投資者打造的中文 iPhone 應用程式與 PWA，自動連線港交所（HKEXnews）官方伺服器，找出每日主板股份購回報告（`SRRPTYYYYMMDD.xls`），對照港交所官方繁體中文證券名單進行翻譯、QA 核對，並一鍵匯出精簡實用的 **3 分頁繁體中文 Excel（`.xlsx`，附 AutoFilter 篩選排序）**。
+**股票研究模型總控台**：https://gemcodex.github.io/stock-research-models/
 
----
-
-## 一、匯出中文 Excel 標準格式（3 分頁・含篩選排序）
-
-1. **檔名格式**：`HKEX_股份回購分析_登載日_YYYY-MM-DD_交易日_YYYY-MM-DD.xlsx`
-2. **三個中文工作表（均於第 5 列標題啟用 Excel AutoFilter 篩選排序，凍結 `D6`，A:M 共 13 欄）**：
-   - `完整回購資料`：目標交易日紀錄（保留官方順序，可自由按任一欄位排序或篩選）
-   - `按累計比例排序`：按「累計回購佔授權決議日已發行股本比例」由高至低排序（空白置後按股號升序）
-   - `按原幣回購金額排序`：先按幣種分組（HKD 優先，再 RMB，其餘原幣在後），組內按原幣回購總代價由高至低排序
-3. **數字與版面規範（按 2026-11-29 最新標準）**：
-   - **回購總代價原幣（D 欄）**：整數千位分隔 `#,##0`（底層保留完整小數精度）
-   - **最高價／最低價（F、G 欄）**：固定顯示兩位小數 `#,##0.00`（底層保留完整精度）
-   - **累計回購比例（A 欄）**：百分比四位小數 `0.0000%`
-   - **五位文字股號（B 欄）**：固定五位文字格式 `@`
+專為香港投資者打造的港交所主板股份回購監察與基本面估值平台，涵蓋 **2024 年 1 月 2 日至今**全部官方回購紀錄、任意交易日新加入／暫停回購異動對比、五年三表 IFRS 財務與估值模型、即時股價與 A+H 總市值計算，以及月費 **18 港元** 原生 SwiftUI iPhone App（StoreKit 2）與每日自動更新資料庫。
 
 ---
 
-## 二、方案一：iPhone 私人密碼鎖 PWA 版（免 Mac、免 Xcode，Safari「加入主畫面」即用）
+## 一、核心功能
 
-目錄：`pwa/`
+**1、2024-01-01 至今全量官方回購資料庫與每日自動更新**
+由 GitHub Actions 於每個香港工作日（08:35、10:05、12:40、18:30 HKT）自動執行 `scripts/sync_static_data.py`，從港交所官方伺服器抓取 `SRRPTYYYYMMDD.xls` 並同步增量更新年度分片（`history_2024.json`、`history_2025.json`、`history_2026.json` 及動態支援 2027+ 年份）、公司匯總庫與最近 30 個交易日 3 分頁標準中文 Excel（`.xlsx`，附 AutoFilter 篩選排序）。
 
-### 1. 一鍵免費部署到 Vercel（3 分鐘完成、Keep GitHub Private）
-1. 確保本儲存庫 `gemcodex/hkex-buyback-monitor` 保持 **Private**。
-2. 以 GitHub 帳號登入免費的 [Vercel](https://vercel.com)，點選 **Add New Project** 並匯入此 Private 儲存庫。
-3. **Root Directory** 選擇 `pwa`。
-4. 在 **Environment Variables** 新增：
-   - `ACCESS_PASSWORD`：`你自己設定的私人解鎖密碼`（必填；未設定前網頁與 `/api/*` 會自動鎖定並回傳 503）。
-   - `MODELS_APP_URL`：*(選填)* 你部署好的私人 `stock-research-models` Vercel 網址，用於頁首「模型庫 ↗」一鍵跳轉。
-5. 點選 **Deploy**。完成後在 **iPhone Safari** 開啟產生的 `https://你的專案.vercel.app` 網址並輸入密碼解鎖（記住此裝置 1 年，可用 Face ID／密碼儲存）。
-6. 點擊底部中間的 **「分享」圖示** → 選擇 **「加入主畫面」** → 點按「新增」。
-7. 桌面即會出現全螢幕「港股回購」App 圖示，可透過 iOS 原生分享選單將中文 `.xlsx` 直接儲存至「檔案」、AirDrop 或以 Excel／Numbers 開啟；點擊頁首 **「鎖定」** 即可即時登出。
+**2、交易日異動對比引擎（新加入 vs 暫停回購）**
+支援對比最新交易日與上一交易日，或任選 2024 年至今任意兩個交易日，自動將公司拆分為五大互不重疊狀態：**新加入回購**（60 日首購／2024 以來首購／新授權週期）、**休整後重啟**（停手 5 至 59 日重啟）、**持續及加碼**（附連續回購天數及按日金額增減 %）、**較對比日停手**（短暫停 1 至 4 日），以及**正式暫停回購**（活躍回購股連續停手達 5 日以上，並自動標註逼近 10% 授權上限或現價溢價提示）。
 
-### 2. 本機測試啟動
+**3、全能回購篩選器與搜尋器**
+支援股號、繁簡中文及英文即時搜尋，提供時間窗切換（近 5 日／近 20 日／近 60 日／2026 至今／2025 全年／2024 全年／2024 至今全量）、四大機構預設策略（低於管理層回購均價折讓、稅後總股東回報 >= 8%、嚴格淨現金 + 正嚴格 FCF、逼近 10% 授權上限強回購）、多因子過濾及一鍵匯出篩選結果 CSV。
+
+**4、五年三表 IFRS 財務數據、紅線體檢與估值**
+整合近 5 個完整年度（FY2021–FY2025）及最新 2026 中期／三季報之損益表、資產負債表與現金流量表，統一按隱含匯率校準報表原幣，嚴格拆解**嚴格淨現金**（剔除受限制現金並扣減有息負債及租賃負債）、**嚴格自由現金流**（`CFO − 現金 Capex`）、4 項財務紅線警示、A+H 實算總市值、香港／離岸稅後股息率（非 H 股 0%，H 股及紅籌股 10% 預扣稅，不扣 20% 港股通稅）加 TTM 回購率，以及互動式悲觀／基準／樂觀三情景估值滑桿。
+
+**5、月費 18 港元原生 SwiftUI iPhone App（StoreKit 2）**
+位於 `ios/HKEXBuybackApp/`，採用 iOS 17+ 原生 SwiftUI 與 `Charts` 框架，內建 StoreKit 2 訂閱管理（`hk.gemcodex.buyback.pro.monthly` 每月 18 港元含 7 日免費試用、`hk.gemcodex.buyback.pro.yearly` 每年 180 港元）、`HKEXBuybackPro.storekit` 本地測試配置、離線快取同步，以及純 Swift 港交所 `.xls` 解析與 3 分頁 `.xlsx` 匯出引擎。
+
+---
+
+## 二、本地運行與 QA 驗收
+
+**1、執行全量 QA 測試**
+```bash
+pip install -r pwa/backend/requirements.txt
+python3 pwa/tests/test_parity.py
+python3 pwa/tests/test_pro_features.py
+```
+
+**2、啟動本地 FastAPI 後端與 PWA**
 ```bash
 cd pwa/backend
-pip install -r requirements.txt
 uvicorn app:app --host 0.0.0.0 --port 8787
 ```
-開啟 `http://localhost:8787` 即可操作；執行核對測試：
-```bash
-python3 pwa/tests/test_parity.py
-```
+
+**3、Xcode 打開原生 iPhone App**
+以 Xcode 15 或以上開啟 `ios/HKEXBuybackApp.xcodeproj`，於 Scheme 選擇 `HKEXBuybackPro.storekit` 即可在 Simulator 直接測試每月 18 港元訂閱流程。
 
 ---
 
-## 三、方案二：原生 SwiftUI iPhone App（Xcode 專案，零後端直連港交所）
+## 三、官方與結構化資料來源
 
-目錄：`ios/HKEXBuybackApp.xcodeproj`
-
-### 核心技術特點
-- **完全免後端伺服器**：iPhone 直接連線港交所 `www3.hkexnews.hk` 下載 `SRRPTYYYYMMDD.xls` 及 `www1.hkexnews.hk` 下載繁體中文證券名單 `activestock_sehk_c.json`。
-- **零第三方套件依賴**：
-  - `OLE2Reader.swift`＋`BIFF8XLSParser.swift`：純 Swift 解析港交所官方二進制 `.xls` 檔案。
-  - `BuybackAnalyzer.swift`：內建完整繁中映射、雙排序與 QA 核對。
-  - `XLSXExporter.swift`：純 Swift 產生標準 OOXML 3 分頁中文 `.xlsx`（含 AutoFilter 篩選排序）並喚起 iOS 原生 `UIActivityViewController` 分享。
-
-### 安裝至 iPhone 步驟
-1. 在 Mac 上以 **Xcode 15 或以上** 雙擊開啟 `ios/HKEXBuybackApp.xcodeproj`。
-2. 點選左側專案根節點 → **Signing & Capabilities** → 在 **Team** 選取你的 Apple ID（免費個人帳號亦可安裝自用），並可將 Bundle Identifier 改為專屬名稱（例如 `hk.yourname.HKEXBuybackMonitor`）。
-3. 連接 iPhone（或選取 iPhone Simulator），按 **`Cmd + R`** 即可編譯並安裝到你的 iPhone。
-
----
-
-## 四、官方資料來源
-
-- 港交所每日主板股份購回報告：`https://www3.hkexnews.hk/reports/sharerepur/documents/SRRPTYYYYMMDD.xls`
-- 港交所披露易活躍證券繁體中文名單：`https://www1.hkexnews.hk/ncms/script/eds/activestock_sehk_c.json`
-- 港交所繁體中文證券名單（後備）：`https://www.hkex.com.hk/chi/services/trading/securities/securitieslists/ListOfSecurities_c.xlsx`
+1、港交所每日主板股份購回報告：`https://www3.hkexnews.hk/reports/sharerepur/documents/SRRPTYYYYMMDD.xls`
+2、港交所披露易活躍證券繁體中文名單：`https://www1.hkexnews.hk/ncms/script/eds/activestock_sehk_c.json`
+3、港交所繁體中文證券名單（後備）：`https://www.hkex.com.hk/chi/services/trading/securities/securitieslists/ListOfSecurities_c.xlsx`
+4、即時報價與匯率接口：騰訊港股行情接口（`qt.gtimg.cn`）及 Open ER-API（`open.er-api.com`）
+5、五年三表結構化數據（Tier-2 財務數據，待核實港交所官方年報原件頁碼）：東方財富港股 F10 數據中心接口

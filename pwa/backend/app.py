@@ -426,6 +426,52 @@ def export_raw_xls(date: Optional[str] = Query(default=None)) -> Response:
 
 
 PUBLIC_DIR = Path(__file__).resolve().parents[1] / "public"
+DATA_DIR = PUBLIC_DIR / "data"
+
+
+def _serve_data_json(filename: str) -> Response:
+    path = (DATA_DIR / filename).resolve()
+    try:
+        path.relative_to(DATA_DIR.resolve())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid data file path.") from exc
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail=f"找不到數據檔：{filename}")
+    return FileResponse(path, media_type="application/json; charset=utf-8")
+
+
+@app.get("/api/history/index")
+def get_history_index() -> Response:
+    return _serve_data_json("history_index.json")
+
+
+@app.get("/api/history/{year}")
+def get_history_year(year: int) -> Response:
+    if year < 2024 or year > 2100:
+        raise HTTPException(status_code=400, detail="年份參數須介乎 2024 至 2100。")
+    return _serve_data_json(f"history_{year}.json")
+
+
+@app.get("/api/companies")
+def get_companies_summary() -> Response:
+    return _serve_data_json("companies_summary.json")
+
+
+@app.get("/api/changes")
+def get_daily_changes() -> Response:
+    return _serve_data_json("daily_changes.json")
+
+
+@app.get("/api/financials")
+def get_financials_5y() -> Response:
+    return _serve_data_json("financials_5y.json")
+
+
+@app.get("/api/qa-outliers")
+def get_qa_outliers() -> Response:
+    return _serve_data_json("qa_outliers.json")
+
+
 if PUBLIC_DIR.exists():
     @app.get("/")
     def index_page() -> FileResponse:

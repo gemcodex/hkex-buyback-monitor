@@ -15,9 +15,9 @@ struct BuybackRowView: View {
 
     private var livePriceText: String {
         guard let q = quote else { return "載入中…" }
-        let sym = q.currency.uppercased() == "CNY" ? "¥" : "HK$"
+        let prefix = q.currency.uppercased() == "CNY" ? "CNY " : "HKD "
         let sign = q.changePct > 0 ? "+" : ""
-        return "\(sym)\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"
+        return "\(prefix)\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"
     }
 
     private var liveRatioText: String {

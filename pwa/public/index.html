@@ -3,12 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>港股回購監察｜HKEX 主板即時股價與市值</title>
-  <meta name="description" content="監察香港聯交所主板每日股份回購，整合即時股價、即時市值、回購佔市值比例，並一鍵匯出 3 分頁繁體中文 Excel（含篩選排序）。" />
+  <meta name="color-scheme" content="light dark" />
+  <script>
+    try {
+      var s = localStorage.getItem("color-scheme");
+      if (s === "light" || s === "dark") {
+        document.querySelector('meta[name="color-scheme"]').content = s;
+      }
+    } catch (_) {}
+  </script>
+  <title>HKEX 回購監察 Pro｜港股回購・異動對比・五年三表</title>
+  <meta name="description" content="專業港交所主板股份回購監察終端：涵蓋 2024 至今全量紀錄、每日新加入與暫停異動對比、策略篩選器、五年 IFRS 三表、嚴格淨現金／FCF 與估值情境分析。" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="港股回購" />
-  <meta name="theme-color" content="#1F4E78" />
+  <meta name="apple-mobile-web-app-title" content="回購監察Pro" />
+  <meta name="theme-color" content="#163A5F" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0A111A" media="(prefers-color-scheme: dark)" />
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
@@ -17,143 +27,570 @@
 <body>
   <div class="app-shell">
     <header class="top-header">
-      <div class="header-row">
-        <h1 class="brand-title">
-          港股回購監察
-          <span class="brand-badge">HKEX 主板</span>
-        </h1>
+      <div class="header-inner">
+        <div class="brand-group">
+          <svg class="brand-mark" viewBox="0 0 28 28" width="26" height="26" aria-hidden="true">
+            <rect width="28" height="28" rx="7" fill="currentColor" opacity="0.12" />
+            <rect x="6" y="15" width="4" height="7" rx="1" fill="currentColor" />
+            <rect x="12" y="10" width="4" height="12" rx="1" fill="currentColor" />
+            <rect x="18" y="6" width="4" height="16" rx="1" fill="#B48327" />
+          </svg>
+          <div class="brand-text">
+            <h1 class="brand-title">回購監察</h1>
+            <span class="brand-tag" id="header-pro-tag">Pro</span>
+          </div>
+        </div>
+
         <div class="header-actions">
-          <a href="https://gemcodex.github.io/oil-research/" class="icon-btn link-btn" title="前往石油與天然氣研究模型">油企模型 ↗</a>
-          <button id="btn-qa" class="icon-btn" type="button" title="來源與核對">核對</button>
-          <button id="btn-theme" class="icon-btn" type="button" title="切換深淺色">外觀</button>
-          <button id="btn-refresh" class="icon-btn" type="button" title="重新抓取報告與即時股價">更新</button>
+          <button id="btn-qa" class="icon-btn" type="button" aria-label="資料核對與來源">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" /><path d="M9 12l2 2 4-4" />
+            </svg>
+            <span class="btn-label-desktop">核對</span>
+          </button>
+          <button id="btn-theme" class="icon-btn theme-toggle" type="button" aria-label="切換深淺色外觀">
+            <span class="theme-opt theme-opt-to-dark">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z" />
+              </svg>
+              <span class="sr-only">切換至深色模式</span>
+            </span>
+            <span class="theme-opt theme-opt-to-light">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4" />
+              </svg>
+              <span class="sr-only">切換至淺色模式</span>
+            </span>
+          </button>
+          <button id="btn-refresh" class="icon-btn" type="button" aria-label="重新同步最新資料與報價">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 11-2.6-6.4L21 8" /><path d="M21 3v5h-5" />
+            </svg>
+          </button>
         </div>
       </div>
     </header>
 
-    <main class="main-content">
-      <!-- Date selector panel -->
-      <section class="date-panel" aria-label="回購報告日期">
-        <div class="date-panel-top">
-          <div class="date-meta" id="date-meta">正在偵測港交所最新登載日…</div>
-          <div class="date-picker-wrap">
-            <input id="custom-date" class="date-input tabular" type="date" aria-label="自選登載日" />
-          </div>
-        </div>
-        <div class="date-pills" id="date-pills"></div>
-      </section>
-
-      <!-- Live Stock Price & Market Cap Status Strip -->
-      <section class="live-quote-bar" id="live-quote-bar" aria-label="即時股價與市值更新狀態">
-        <div class="live-quote-left">
-          <span class="live-dot loading" id="live-dot"></span>
-          <span class="live-status-text tabular" id="live-status-text">正在連線即時股價與市值接口…</span>
-        </div>
-        <div class="live-quote-actions">
-          <label class="auto-toggle" title="每 60 秒自動刷新即時股價與市值">
-            <input type="checkbox" id="chk-auto-quote" checked />
-            <span>自動更新</span>
-          </label>
-          <button id="btn-quote-refresh" class="mini-btn" type="button">刷新股價</button>
-        </div>
-      </section>
-
-      <!-- Summary 2x2 Grid -->
-      <section class="summary-grid" id="summary-grid" aria-label="當日回購統計">
-        <div class="stat-card">
-          <div class="stat-label"><span>港元回購總額</span><span id="hkd-count" class="tabular">—</span></div>
-          <div class="stat-value tabular" id="hkd-total">—</div>
-          <div class="stat-sub tabular" id="hkd-shares">載入中…</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label"><span>人民幣回購總額</span><span id="rmb-count" class="tabular">—</span></div>
-          <div class="stat-value tabular" id="rmb-total">—</div>
-          <div class="stat-sub tabular" id="rmb-shares">載入中…</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-label"><span>回購公司即時總市值</span><span id="target-date-badge" class="tabular">—</span></div>
-          <div class="stat-value tabular" id="live-mcap-sum">—</div>
-          <div class="stat-sub tabular" id="unique-codes">—</div>
-        </div>
-        <div class="stat-card clickable" id="qa-card" role="button" tabindex="0">
-          <div class="stat-label">
-            <span>官方核對與補報</span>
-            <span class="qa-dot ok" id="qa-dot"></span>
-          </div>
-          <div class="stat-value tabular" id="qa-status">—</div>
-          <div class="stat-sub" id="late-count">點按查看來源與說明</div>
-        </div>
-      </section>
-
-      <!-- 4-Sheet Segmented Control -->
-      <div class="segmented seg-4" role="tablist" aria-label="排序方式">
-        <button class="seg-btn active" data-tab="amount" role="tab" aria-selected="true">按原幣金額</button>
-        <button class="seg-btn" data-tab="mcap_pct" role="tab" aria-selected="false">按佔市值比</button>
-        <button class="seg-btn" data-tab="pct" role="tab" aria-selected="false">按累計比例</button>
-        <button class="seg-btn" data-tab="raw" role="tab" aria-selected="false">完整資料</button>
+    <nav class="main-nav" id="main-nav" aria-label="主導覽">
+      <div class="main-nav-inner">
+        <button type="button" class="nav-item" data-page="daily" aria-current="page">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 17l6-6 4 4 8-8" /><path d="M14 7h7v7" />
+          </svg>
+          <span>今日回購</span>
+        </button>
+        <button type="button" class="nav-item" data-page="changes">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 3l4 4-4 4" /><path d="M20 7H4" /><path d="M8 21l-4-4 4-4" /><path d="M4 17h16" />
+          </svg>
+          <span>異動對比</span>
+        </button>
+        <button type="button" class="nav-item" data-page="screener">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /><path d="M8 11h6" /><path d="M11 8v6" />
+          </svg>
+          <span>篩選搜尋</span>
+        </button>
+        <button type="button" class="nav-item" data-page="financials">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19h16" /><rect x="6" y="10" width="3" height="9" /><rect x="11" y="5" width="3" height="14" /><rect x="16" y="13" width="3" height="6" />
+          </svg>
+          <span>財務估值</span>
+        </button>
+        <button type="button" class="nav-item" data-page="pro">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9L12 3z" />
+          </svg>
+          <span>Pro 訂閱</span>
+        </button>
       </div>
+    </nav>
 
-      <!-- Search & Currency Filter -->
-      <section class="filter-bar" aria-label="搜尋與篩選">
-        <div class="search-box">
-          <input
-            id="search-input"
-            class="search-input"
-            type="search"
-            placeholder="搜尋五位股號或中英文名稱（如 00700、騰訊、00883）"
-            autocomplete="off"
-          />
-          <button id="search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
-        </div>
-        <div class="chip-row">
-          <div class="currency-chips" id="currency-chips">
-            <button class="chip active" data-curr="ALL" type="button">全部</button>
-            <button class="chip" data-curr="HKD" type="button">HKD 港元</button>
-            <button class="chip" data-curr="RMB" type="button">RMB 人民幣</button>
+    <main class="main-content" id="main-content">
+      <!-- ==================== TAB 1: 今日回購 ==================== -->
+      <section class="page-view" id="view-daily" data-page-view="daily" aria-label="今日回購">
+        <div class="section-panel date-panel">
+          <div class="date-panel-top">
+            <div class="date-meta" id="daily-date-meta">正在載入港交所最新回購報告…</div>
+            <div class="date-controls">
+              <button type="button" class="mini-btn" id="daily-prev-btn" aria-label="上一個交易日">‹</button>
+              <input id="daily-custom-date" class="date-input tabular" type="date" min="2024-01-02" aria-label="跳至任意 2024 至今日期" />
+              <button type="button" class="mini-btn" id="daily-next-btn" aria-label="下一個交易日">›</button>
+            </div>
           </div>
-          <span class="result-count tabular" id="result-count">0 筆</span>
+          <div class="date-pills scroller-x" id="daily-date-pills" aria-label="近期登載日快選"></div>
+        </div>
+
+        <div class="live-quote-bar" aria-label="即時行情與匯率狀態">
+          <div class="live-quote-left">
+            <span class="live-dot loading" id="live-dot"></span>
+            <span class="live-status-text tabular" id="live-status-text">連線騰訊即時報價中…</span>
+          </div>
+          <div class="live-quote-actions">
+            <label class="auto-toggle">
+              <input type="checkbox" id="chk-auto-quote" checked />
+              <span>60秒自動</span>
+            </label>
+            <button id="btn-quote-refresh" class="mini-btn" type="button">刷新報價</button>
+          </div>
+        </div>
+
+        <div class="kpi-grid" id="daily-kpi-grid" aria-label="當日核心指標">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>港元總額</span><span id="kpi-hkd-count" class="tabular">—</span></div>
+            <div class="kpi-value tabular" id="kpi-hkd-total">—</div>
+            <div class="kpi-sub tabular" id="kpi-hkd-shares">載入中…</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>人民幣／外幣</span><span id="kpi-fx-count" class="tabular">—</span></div>
+            <div class="kpi-value tabular" id="kpi-rmb-total">—</div>
+            <div class="kpi-sub tabular" id="kpi-other-total">USD／其他：—</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>回購公司／註銷</span><span id="kpi-cancel-badge" class="tabular">—</span></div>
+            <div class="kpi-value tabular" id="kpi-company-count">—</div>
+            <div class="kpi-sub tabular" id="kpi-mcap-sum">總市值計算中…</div>
+          </div>
+          <div class="kpi-card clickable" id="daily-qa-card" role="button" tabindex="0">
+            <div class="kpi-label"><span>全量庫存與核對</span><span class="qa-dot ok" id="kpi-qa-dot"></span></div>
+            <div class="kpi-value tabular" id="kpi-hist-total">—</div>
+            <div class="kpi-sub tabular" id="kpi-hist-sub">點按查看核對與來源</div>
+          </div>
+        </div>
+
+        <div class="toolbar-row">
+          <div class="tablist underline-tabs scroller-x" id="daily-sort-tabs" role="tablist" aria-label="今日回購排序方式">
+            <button type="button" role="tab" id="dtab-amount" data-sort="amount" aria-selected="true">按原幣金額</button>
+            <button type="button" role="tab" id="dtab-mcap" data-sort="mcap_pct" aria-selected="false">按佔市值比</button>
+            <button type="button" role="tab" id="dtab-pct" data-sort="pct" aria-selected="false">按累計比例</button>
+            <button type="button" role="tab" id="dtab-raw" data-sort="raw" aria-selected="false">完整資料</button>
+          </div>
+          <button id="btn-export-daily" class="btn-export" type="button">匯出 Excel</button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <input id="daily-search" class="search-input" type="search" placeholder="搜尋股號／繁簡中文／英文" autocomplete="off" />
+            <button id="daily-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
+          </div>
+          <div class="chip-row">
+            <div class="chip-group scroller-x" id="daily-currency-chips">
+              <button class="chip active" data-curr="ALL" type="button">全部</button>
+              <button class="chip" data-curr="HKD" type="button">HKD 港元</button>
+              <button class="chip" data-curr="RMB" type="button">RMB 人民幣</button>
+            </div>
+            <span class="result-count tabular" id="daily-result-count">0 筆</span>
+          </div>
+        </div>
+
+        <div id="daily-mode-notice" class="notice-banner" hidden></div>
+
+        <div id="daily-list" class="records-area" aria-label="當日回購明細">
+          <div class="status-box">正在讀取港交所官方主板回購報告…</div>
         </div>
       </section>
 
-      <!-- Records List -->
-      <section class="list-container" id="list-container" aria-label="股份回購清單">
-        <div class="status-box">正在讀取港交所官方主板回購報告…</div>
+      <!-- ==================== TAB 2: 異動對比 ==================== -->
+      <section class="page-view" id="view-changes" data-page-view="changes" aria-label="異動對比" hidden>
+        <div class="section-panel">
+          <div class="dual-date-grid">
+            <label class="field-block">
+              <span class="field-label">目標交易日 (T)</span>
+              <select id="chg-target-date" class="select-input tabular"></select>
+            </label>
+            <label class="field-block">
+              <span class="field-label">對比基準日 (Base)</span>
+              <select id="chg-base-date" class="select-input tabular"></select>
+            </label>
+          </div>
+          <div class="chip-group scroller-x" id="chg-gap-presets" style="margin-top:10px">
+            <button class="chip active" data-gap="1" type="button">對比上一交易日</button>
+            <button class="chip" data-gap="5" type="button">對比 5 日前</button>
+            <button class="chip" data-gap="20" type="button">對比 20 日前</button>
+            <button class="chip" data-gap="60" type="button">對比 60 日前</button>
+          </div>
+          <div class="panel-footnote tabular" id="chg-meta-note">載入異動對比引擎中…</div>
+        </div>
+
+        <div class="bucket-grid scroller-x" id="chg-buckets" role="tablist" aria-label="異動分類">
+          <button type="button" role="tab" class="bucket-btn" data-bucket="newly_initiated" aria-selected="true">
+            <span class="bucket-name">新加入回購</span>
+            <span class="bucket-count tabular" id="cnt-newly">0</span>
+          </button>
+          <button type="button" role="tab" class="bucket-btn" data-bucket="resumed" aria-selected="false">
+            <span class="bucket-name">休整後重啟</span>
+            <span class="bucket-count tabular" id="cnt-resumed">0</span>
+          </button>
+          <button type="button" role="tab" class="bucket-btn" data-bucket="continuing" aria-selected="false">
+            <span class="bucket-name">持續及加碼</span>
+            <span class="bucket-count tabular" id="cnt-cont">0</span>
+          </button>
+          <button type="button" role="tab" class="bucket-btn" data-bucket="stopped_1d" aria-selected="false">
+            <span class="bucket-name">較對比日停手</span>
+            <span class="bucket-count tabular" id="cnt-stop">0</span>
+          </button>
+          <button type="button" role="tab" class="bucket-btn" data-bucket="paused_regular" aria-selected="false">
+            <span class="bucket-name">正式暫停回購</span>
+            <span class="bucket-count tabular" id="cnt-paused">0</span>
+          </button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="search-box">
+            <input id="chg-search" class="search-input" type="search" placeholder="搜尋異動清單股號／中英文名稱" autocomplete="off" />
+            <button id="chg-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
+          </div>
+          <div class="chip-row">
+            <span class="result-count" id="chg-bucket-desc">超過 60 個交易日未回購，於目標日首次啟動</span>
+            <button type="button" class="mini-btn" id="chg-export-csv">匯出 CSV</button>
+          </div>
+        </div>
+
+        <div id="chg-pro-banner"></div>
+        <div id="chg-list" class="records-area" aria-label="異動公司清單">
+          <div class="status-box">正在準備交易日異動對比…</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 篩選搜尋 ==================== -->
+      <section class="page-view" id="view-screener" data-page-view="screener" aria-label="篩選搜尋" hidden>
+        <div class="section-panel">
+          <div class="search-box">
+            <input id="scr-search" class="search-input" type="search" placeholder="全庫搜尋 613 間公司（股號／繁簡中文／英文）" autocomplete="off" />
+            <button id="scr-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
+          </div>
+          <div class="chip-group scroller-x" id="scr-windows" style="margin-top:10px" aria-label="時間窗口">
+            <button class="chip" data-win="5d" type="button">近5日</button>
+            <button class="chip" data-win="20d" type="button">近20日</button>
+            <button class="chip" data-win="60d" type="button">近60日</button>
+            <button class="chip active" data-win="2026" type="button">2026至今</button>
+            <button class="chip" data-win="2025" type="button">2025全年</button>
+            <button class="chip" data-win="2024" type="button">2024全年</button>
+            <button class="chip" data-win="all" type="button">2024至今全量</button>
+            <button class="chip" data-win="custom" type="button">自訂區間</button>
+          </div>
+          <div id="scr-custom-range" class="dual-date-grid" style="margin-top:10px" hidden>
+            <label class="field-block">
+              <span class="field-label">起始交易日</span>
+              <input id="scr-start-date" type="date" class="date-input tabular" min="2024-01-02" value="2026-01-01" />
+            </label>
+            <label class="field-block">
+              <span class="field-label">結束交易日</span>
+              <input id="scr-end-date" type="date" class="date-input tabular" min="2024-01-02" />
+            </label>
+          </div>
+
+          <div class="preset-label">大師預設策略</div>
+          <div class="preset-grid" id="scr-presets">
+            <button class="preset-chip" data-preset="discount_vwap" type="button">低於回購均價折讓</button>
+            <button class="preset-chip" data-preset="high_total_yield" type="button">稅後高股東回報 (≥8%)</button>
+            <button class="preset-chip" data-preset="net_cash_fcf" type="button">嚴格淨現金＋正FCF</button>
+            <button class="preset-chip" data-preset="near_10pct_cap" type="button">逼近10%上限強回購</button>
+          </div>
+
+          <details class="adv-filters" id="scr-adv-details">
+            <summary>進階財務與回購篩選條件</summary>
+            <div class="adv-grid">
+              <label class="field-block">
+                <span class="field-label">最低回購額（萬港元）</span>
+                <input id="scr-min-amt" type="number" min="0" step="100" class="num-input tabular" placeholder="如 1000" />
+              </label>
+              <label class="field-block">
+                <span class="field-label">最少回購天數</span>
+                <input id="scr-min-days" type="number" min="0" step="1" class="num-input tabular" placeholder="如 5" />
+              </label>
+              <label class="field-block">
+                <span class="field-label">最低回購收益率 (%)</span>
+                <input id="scr-min-byield" type="number" min="0" step="0.5" class="num-input tabular" placeholder="如 2" />
+              </label>
+              <label class="field-block">
+                <span class="field-label">最高 PE (TTM)</span>
+                <input id="scr-max-pe" type="number" min="0" step="1" class="num-input tabular" placeholder="如 15" />
+              </label>
+              <label class="field-block">
+                <span class="field-label">最高 PB</span>
+                <input id="scr-max-pb" type="number" min="0" step="0.1" class="num-input tabular" placeholder="如 1.5" />
+              </label>
+              <label class="field-block">
+                <span class="field-label">排序方式</span>
+                <select id="scr-sort" class="select-input">
+                  <option value="amount">期內回購總額</option>
+                  <option value="buyback_yield">TTM 回購收益率</option>
+                  <option value="total_yield">稅後綜合股東回報率</option>
+                  <option value="vwap_discount">現價較均價折讓</option>
+                  <option value="fcf_yield">嚴格 FCF 收益率</option>
+                  <option value="days">回購天數</option>
+                  <option value="cum_pct">授權累計比例</option>
+                </select>
+              </label>
+            </div>
+            <div class="toggle-checks">
+              <label class="check-pill"><input type="checkbox" id="scr-only-cancel" /><span>僅看擬註銷 (≥90%)</span></label>
+              <label class="check-pill"><input type="checkbox" id="scr-only-fcf" /><span>僅看正嚴格 FCF</span></label>
+              <label class="check-pill"><input type="checkbox" id="scr-no-redline" /><span>排除財務紅線</span></label>
+            </div>
+            <div class="adv-actions">
+              <button type="button" class="mini-btn" id="scr-reset-btn">重設全部條件</button>
+            </div>
+          </details>
+        </div>
+
+        <div class="toolbar-row compact-bar">
+          <span class="result-count tabular" id="scr-result-count">載入中…</span>
+          <div class="toolbar-actions">
+            <select id="scr-sort-quick" class="select-compact" aria-label="快速排序">
+              <option value="amount">按期內總額</option>
+              <option value="buyback_yield">按回購率</option>
+              <option value="total_yield">按稅後總回報</option>
+              <option value="vwap_discount">按折讓均價</option>
+              <option value="fcf_yield">按FCF收益率</option>
+              <option value="days">按回購天數</option>
+              <option value="cum_pct">按累計比例</option>
+            </select>
+            <button type="button" class="btn-export" id="scr-export-csv">匯出 CSV</button>
+          </div>
+        </div>
+
+        <div id="scr-pro-banner"></div>
+        <div id="scr-list" class="records-area" aria-label="篩選結果清單">
+          <div class="status-box">正在載入 2024 至今全庫統計…</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: 財務估值 ==================== -->
+      <section class="page-view" id="view-financials" data-page-view="financials" aria-label="財務估值" hidden>
+        <div class="kpi-grid" id="fin-kpi-grid" aria-label="三表覆蓋統計">
+          <div class="kpi-card">
+            <div class="kpi-label"><span>財報覆蓋公司</span></div>
+            <div class="kpi-value tabular" id="fin-kpi-total">—</div>
+            <div class="kpi-sub tabular" id="fin-kpi-pct">載入中…</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>正嚴格 FCF</span></div>
+            <div class="kpi-value tabular" id="fin-kpi-posfcf">—</div>
+            <div class="kpi-sub">非金融企業</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>零紅線警示</span></div>
+            <div class="kpi-value tabular" id="fin-kpi-clean">—</div>
+            <div class="kpi-sub">受限現金／存貸／少數</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label"><span>數據口徑</span></div>
+            <div class="kpi-value">Tier-2</div>
+            <div class="kpi-sub">待核實官方年報原件</div>
+          </div>
+        </div>
+
+        <div class="section-panel">
+          <div class="search-box">
+            <input id="fin-search" class="search-input" type="search" placeholder="搜尋公司以開啟五年三表（IFRS）" autocomplete="off" />
+            <button id="fin-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
+          </div>
+          <div class="chip-group scroller-x" id="fin-org-chips" style="margin-top:10px">
+            <button class="chip active" data-org="ALL" type="button">全部行業</button>
+            <button class="chip" data-org="一般企業" type="button">一般企業</button>
+            <button class="chip" data-org="銀行" type="button">銀行</button>
+            <button class="chip" data-org="保險" type="button">保險</button>
+            <button class="chip" data-org="證券" type="button">證券</button>
+          </div>
+          <div class="toggle-checks" style="margin-top:10px">
+            <label class="check-pill"><input type="checkbox" id="fin-only-clean" /><span>排除財務紅線</span></label>
+            <label class="check-pill"><input type="checkbox" id="fin-only-netcash" /><span>僅看嚴格淨現金 &gt; 0</span></label>
+          </div>
+          <div class="chip-group scroller-x" id="fin-sort-chips" style="margin-top:10px">
+            <button class="chip active" data-sort="total_yield" type="button">稅後總回報率</button>
+            <button class="chip" data-sort="fcf_yield" type="button">嚴格FCF收益率</button>
+            <button class="chip" data-sort="net_cash_pct" type="button">淨現金／市值</button>
+            <button class="chip" data-sort="low_pb" type="button">低 PB</button>
+            <button class="chip" data-sort="low_pe" type="button">低 PE</button>
+            <button class="chip" data-sort="buyback_yield" type="button">回購收益率</button>
+          </div>
+        </div>
+
+        <div class="toolbar-row compact-bar">
+          <span class="result-count tabular" id="fin-result-count">0 間</span>
+          <span class="panel-footnote-inline">點按任意公司直達「五年三表 (IFRS)」</span>
+        </div>
+
+        <div id="fin-list" class="records-area" aria-label="五年三表估值清單">
+          <div class="status-box">正在按需載入五年三表資料庫（約 2 MB）…</div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: Pro 訂閱 ==================== -->
+      <section class="page-view" id="view-pro" data-page-view="pro" aria-label="Pro 訂閱與同步中心" hidden>
+        <div class="pro-hero">
+          <div class="pro-hero-top">
+            <div>
+              <h2 class="pro-hero-title">HKEX 回購監察 Pro</h2>
+              <p class="pro-hero-sub">專為港股長線及價值投資者設計・涵蓋 2024 至今全量庫存與五年 IFRS 三表</p>
+            </div>
+            <span class="pro-status-pill" id="pro-status-pill">試用預覽中</span>
+          </div>
+
+          <div class="pricing-grid">
+            <div class="price-card featured">
+              <div class="price-tag">最受歡迎・7 日免費試用</div>
+              <div class="price-name">月費方案</div>
+              <div class="price-amount tabular">每月 18 港元</div>
+              <div class="price-note">隨時於 iPhone App Store 取消</div>
+            </div>
+            <div class="price-card">
+              <div class="price-tag save">慳 17%・折合每月 15 港元</div>
+              <div class="price-name">年費方案</div>
+              <div class="price-amount tabular">每年 180 港元</div>
+              <div class="price-note">完整全年跨年回購週期追蹤</div>
+            </div>
+          </div>
+
+          <div class="preview-toggle-row">
+            <div>
+              <div class="preview-toggle-title">啟用 7 日免費試用／研究員 Pro 預覽</div>
+              <div class="preview-toggle-desc">切換關閉可即時檢視免費版介面與升級提示</div>
+            </div>
+            <label class="ios-switch">
+              <input type="checkbox" id="chk-pro-preview" checked />
+              <span class="ios-switch-slider"></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="section-panel">
+          <h3 class="panel-heading">免費版 vs Pro 功能對照</h3>
+          <div class="table-wrapper" role="region" aria-label="免費版與 Pro 方案比較" tabindex="0">
+            <table class="compact-2col-table">
+              <thead>
+                <tr>
+                  <th>核心功能項目</th>
+                  <th>方案權限</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td>今日回購與即時報價／A+H 市值</td><td>免費版＋Pro 開放</td></tr>
+                <tr><td>單日匯出中文 Excel（最新 30 日）</td><td>免費版＋Pro 開放</td></tr>
+                <tr><td>2024 至今全量庫存回溯（4.2 萬+ 筆）</td><td>Pro 專屬</td></tr>
+                <tr><td>任意兩交易日異動對比與停手原因</td><td>Pro 專屬</td></tr>
+                <tr><td>大師策略篩選與篩選 CSV 匯出</td><td>Pro 專屬</td></tr>
+                <tr><td>五年 IFRS 三表・嚴格淨現金／FCF</td><td>Pro 專屬</td></tr>
+                <tr><td>稅後股東回報與熊／基／牛估值滑桿</td><td>Pro 專屬</td></tr>
+                <tr><td>6 道財務紅線自動排查警示</td><td>Pro 專屬</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="section-panel">
+          <h3 class="panel-heading">外觀設定</h3>
+          <div class="segmented seg-3" id="settings-theme-group" role="group" aria-label="外觀主題選擇">
+            <button type="button" class="seg-opt" data-theme-pref="system">跟隨系統</button>
+            <button type="button" class="seg-opt" data-theme-pref="light">淺色</button>
+            <button type="button" class="seg-opt" data-theme-pref="dark">深色</button>
+          </div>
+        </div>
+
+        <div class="section-panel">
+          <h3 class="panel-heading">iPhone 加入主畫面與原生 App 路線圖</h3>
+          <div class="guide-steps">
+            <div class="guide-step"><strong>1、</strong>以 Safari 開啟本頁，點按底部「分享」圖示。</div>
+            <div class="guide-step"><strong>2、</strong>選擇「加入主畫面」，即獲得全螢幕離線 PWA 體驗（支援安全區域及觸控反饋）。</div>
+            <div class="guide-step"><strong>3、</strong>原生 SwiftUI 版本已配備 StoreKit 2 訂閱模組（月費 18 港元／年費 180 港元），上架後支援本機快取、小工具與即時推送通知。</div>
+          </div>
+        </div>
+
+        <div class="section-panel">
+          <h3 class="panel-heading">每日自動同步與核對中心</h3>
+          <table class="kv-table" id="sync-status-table">
+            <tbody>
+              <tr><td>狀態</td><td class="tabular">正在讀取同步索引…</td></tr>
+            </tbody>
+          </table>
+          <div class="sync-actions">
+            <button type="button" class="btn-secondary-full" id="btn-clear-cache">強制清除快取並重新同步</button>
+          </div>
+          <p class="disclaimer-note">
+            <strong>數據口徑與免責聲明：</strong>股份回購明細來源為香港聯交所（HKEXnews）每日股份回購報表（一級官方）；五年三表及估值快照為 Tier-2 結構化財報數據（待核實港交所官方年報原件頁碼）。股息稅率依香港／離岸口徑計算（H 股及紅籌 10%、非 H 股 0%，不扣減 20% 港股通稅）。本工具僅供研究參考，不構成任何投資要約或買賣建議。
+          </p>
+        </div>
       </section>
     </main>
   </div>
 
-  <!-- Fixed Bottom Export Bar -->
-  <div class="bottom-bar">
-    <div class="bottom-bar-inner">
-      <button id="btn-export-xlsx" class="btn-primary" type="button">
-        <span>匯出中文 Excel（3 分頁・含排序）</span>
-      </button>
-    </div>
-  </div>
-
-  <!-- Stock Detail Sheet -->
-  <div class="sheet-backdrop" id="detail-sheet" aria-hidden="true">
-    <div class="sheet-panel" role="dialog" aria-modal="true">
-      <div class="sheet-handle"></div>
+  <!-- ==================== COMPANY DEEP-DIVE DIALOG ==================== -->
+  <dialog id="company-dialog" class="sheet-dialog" closedby="any" aria-labelledby="detail-title">
+    <div class="dialog-shell">
+      <div class="sheet-handle" aria-hidden="true"></div>
       <div class="sheet-header">
-        <h2 class="sheet-title" id="detail-title">股份明細</h2>
-        <button class="sheet-close" id="detail-close" type="button" aria-label="關閉">×</button>
+        <div class="sheet-header-left">
+          <h2 class="sheet-title" id="detail-title">公司詳情</h2>
+          <div class="sheet-subtitle tabular" id="detail-subtitle">—</div>
+        </div>
+        <button class="sheet-close" id="detail-close" type="button" aria-label="關閉詳情">×</button>
       </div>
-      <table class="kv-table" id="detail-table"></table>
-    </div>
-  </div>
 
-  <!-- QA / Source Sheet -->
-  <div class="sheet-backdrop" id="qa-sheet" aria-hidden="true">
-    <div class="sheet-panel" role="dialog" aria-modal="true">
-      <div class="sheet-handle"></div>
-      <div class="sheet-header">
-        <h2 class="sheet-title">來源與說明（QA 核對）</h2>
-        <button class="sheet-close" id="qa-close" type="button" aria-label="關閉">×</button>
+      <div class="sheet-tabs underline-tabs scroller-x" id="detail-tabs" role="tablist" aria-label="公司深度分析分頁">
+        <button type="button" role="tab" id="ctab-timeline" data-ctab="timeline" aria-selected="true">回購時間軸</button>
+        <button type="button" role="tab" id="ctab-financials" data-ctab="financials" aria-selected="false">五年三表</button>
+        <button type="button" role="tab" id="ctab-valuation" data-ctab="valuation" aria-selected="false">估值與回報</button>
+        <button type="button" role="tab" id="ctab-filings" data-ctab="filings" aria-selected="false">官方披露</button>
       </div>
-      <table class="kv-table" id="qa-table"></table>
+
+      <div class="sheet-body" id="detail-body">
+        <div role="tabpanel" id="cpanel-timeline" aria-labelledby="ctab-timeline" tabindex="0">
+          <div class="panel-inner" id="detail-timeline-content"></div>
+        </div>
+        <div role="tabpanel" id="cpanel-financials" aria-labelledby="ctab-financials" hidden="until-found">
+          <div class="panel-inner" id="detail-financials-content"></div>
+        </div>
+        <div role="tabpanel" id="cpanel-valuation" aria-labelledby="ctab-valuation" hidden="until-found">
+          <div class="panel-inner" id="detail-valuation-content"></div>
+        </div>
+        <div role="tabpanel" id="cpanel-filings" aria-labelledby="ctab-filings" hidden="until-found">
+          <div class="panel-inner" id="detail-filings-content"></div>
+        </div>
+      </div>
     </div>
-  </div>
+  </dialog>
+
+  <!-- ==================== QA / SOURCE DIALOG ==================== -->
+  <dialog id="qa-dialog" class="sheet-dialog" closedby="any" aria-labelledby="qa-title">
+    <div class="dialog-shell">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 class="sheet-title" id="qa-title">來源與核對報告（QA）</h2>
+        <button class="sheet-close" id="qa-close" type="button" aria-label="關閉核對報告">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="panel-inner" id="qa-content"></div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- ==================== PAYWALL DIALOG (FREE MODE PREVIEW) ==================== -->
+  <dialog id="paywall-dialog" class="sheet-dialog compact-dialog" closedby="any" aria-labelledby="paywall-title">
+    <div class="dialog-shell">
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <h2 class="sheet-title" id="paywall-title">解鎖 HKEX 回購監察 Pro</h2>
+        <button class="sheet-close" id="paywall-close" type="button" aria-label="關閉升級視窗">×</button>
+      </div>
+      <div class="sheet-body">
+        <div class="panel-inner">
+          <p class="paywall-lead">每月 18 港元（享 7 日免費試用）或每年 180 港元（慳 17%），即時開啟：</p>
+          <div class="paywall-features">
+            <div>1、2024 至今全量庫存回溯與任意兩日異動對比</div>
+            <div>2、大師策略篩選器與篩選清單 CSV 匯出</div>
+            <div>3、五年 IFRS 三表・嚴格淨現金／FCF 與紅線排查</div>
+            <div>4、熊／基／牛互動估值滑桿與稅後綜合股東回報</div>
+          </div>
+          <div class="paywall-cta-group">
+            <button type="button" class="btn-primary-full" id="btn-activate-trial">立即啟用 7 日免費試用／研究員預覽</button>
+            <button type="button" class="btn-secondary-full" id="btn-goto-pro-tab">查看完整方案說明</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

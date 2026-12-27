@@ -45,9 +45,9 @@ USER_AGENT = (
 )
 
 ANALYSIS_HEADERS = [
-    "累計回購佔授權決議日已發行股本比例",
-    "五位文字股號",
-    "官方核實繁體中文公司名稱",
+    "累計比例",
+    "股號",
+    "公司名稱",
     "回購總代價原幣",
     "回購股數",
     "最高價",
@@ -61,19 +61,19 @@ ANALYSIS_HEADERS = [
 ]
 
 ANALYSIS_COL_WIDTHS = {
-    1: 18.0,
-    2: 12.0,
-    3: 24.0,
-    4: 16.0,
-    5: 16.0,
-    6: 11.0,
-    7: 11.0,
-    8: 9.0,
-    9: 14.0,
-    10: 16.0,
-    11: 16.0,
-    12: 16.0,
-    13: 12.0,
+    1: 11.5,
+    2: 8.5,
+    3: 18.0,
+    4: 15.0,
+    5: 14.0,
+    6: 10.0,
+    7: 10.0,
+    8: 8.0,
+    9: 12.0,
+    10: 14.0,
+    11: 14.0,
+    12: 15.0,
+    13: 11.0,
 }
 
 OFFICIAL_COL_WIDTHS = {
@@ -421,6 +421,7 @@ def parse_official_xls(
     publish_date: str,
     source_url: str,
     stock_names: Optional[Dict[str, str]] = None,
+    allow_network_fallback: bool = True,
 ) -> BuybackReportResult:
     """Parse HKEX official SRRPT*.xls bytes and run complete analysis + QA."""
     if stock_names is None:
@@ -434,6 +435,20 @@ def parse_official_xls(
     for r in range(sh.nrows):
         row_vals = [_clean_cell_val(sh.cell_value(r, c)) for c in range(sh.ncols)]
         official_rows.append(row_vals)
+
+    # Detect legacy 11-column format (prior to HKEX treasury share reform in June 2024)
+    is_legacy_11col = False
+    if sh.ncols <= 12:
+        is_legacy_11col = True
+    else:
+        for hdr_row in official_rows[:10]:
+            joined = " ".join(str(x or "").lower() for x in hdr_row)
+            if "stock" in joined and "trading date" in joined:
+                col9_txt = str(hdr_row[9] or "").lower() if len(hdr_row) > 9 else ""
+                col10_txt = str(hdr_row[10] or "").lower() if len(hdr_row) > 10 else ""
+                if ("year to date" in col9_txt or "resolution" in col9_txt) and "%" in col10_txt:
+                    is_legacy_11col = True
+                break
 
     # Locate data rows (any row with col 3 matching YYYY/MM/DD and numeric stock code)
     parsed_raw: List[Tuple[int, List[Any]]] = []
@@ -449,16 +464,17 @@ def parse_official_xls(
         raise ValueError("官方回購 Excel 內未找到有效的回購交易紀錄。")
 
     # Check if any stock codes are missing from stock_names and try official XLSX fallback
-    missing_codes = [
-        str(row[1]).strip().zfill(5)
-        for _, row in parsed_raw
-        if str(row[1]).strip().zfill(5) not in stock_names
-    ]
-    if missing_codes and stock_names is not None:
-        fallback = _STOCK_NAME_CACHE.fill_missing_from_official_xlsx(missing_codes)
-        for code5 in missing_codes:
-            if code5 in fallback:
-                stock_names[code5] = fallback[code5]
+    if allow_network_fallback:
+        missing_codes = [
+            str(row[1]).strip().zfill(5)
+            for _, row in parsed_raw
+            if str(row[1]).strip().zfill(5) not in stock_names
+        ]
+        if missing_codes and stock_names is not None:
+            fallback = _STOCK_NAME_CACHE.fill_missing_from_official_xlsx(missing_codes)
+            for code5 in missing_codes:
+                if code5 in fallback:
+                    stock_names[code5] = fallback[code5]
 
     all_records: List[BuybackRecord] = []
     for r_idx, row in parsed_raw:
@@ -475,11 +491,21 @@ def parse_official_xls(
         currency = curr_h or curr_f or curr_g or "HKD"
 
         method = str(padded[8] or "").strip()
-        total_rep = _parse_int(padded[9])
-        for_cancel = _parse_int(padded[10])
-        for_treasury = _parse_int(padded[11])
+        if is_legacy_11col:
+            # Pre-treasury-share format: col 9 = cumulative shares under mandate, col 10 = cumulative %
+            is_a_share = "A SHARE" in sec_type.upper()
+            total_rep = shares
+            for_cancel = None if is_a_share else shares
+            for_treasury = None
+            cum_raw = padded[9]
+            pct_raw = _parse_float(padded[10])
+        else:
+            total_rep = _parse_int(padded[9])
+            for_cancel = _parse_int(padded[10])
+            for_treasury = _parse_int(padded[11])
+            cum_raw = padded[12]
+            pct_raw = _parse_float(padded[13])
 
-        cum_raw = padded[12]
         cum_int = _parse_int(cum_raw)
         if cum_int is not None:
             cum_shares: Any = cum_int
@@ -487,7 +513,6 @@ def parse_official_xls(
             cum_str = str(cum_raw or "").strip()
             cum_shares = cum_str if cum_str else None
 
-        pct_raw = _parse_float(padded[13])
         cum_pct = round(pct_raw / 100.0, 10) if pct_raw is not None else None
 
         zh_name = stock_names.get(code5)
