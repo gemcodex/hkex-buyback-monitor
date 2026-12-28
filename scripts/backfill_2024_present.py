@@ -57,16 +57,17 @@ def iter_weekdays(start: date, end: date) -> List[date]:
     return days
 
 
-def fetch_stock_names_official() -> Dict[str, str]:
-    """Load HKEX official Traditional Chinese names from activestock JSON + ListOfSecurities XLSX."""
+def fetch_stock_names_official() -> Tuple[Dict[str, str], Dict[str, int]]:
+    """Load HKEX official Traditional Chinese names & numeric stock IDs from activestock JSON + ListOfSecurities XLSX."""
     cache = eng.StockNameCache(ttl_seconds=0)
     names = dict(cache.get_names(force_refresh=True))
-    print(f"[names] activestock_sehk_c.json loaded {len(names)} codes")
+    stock_ids = cache.get_stock_ids(force_refresh=False)
+    print(f"[names] activestock_sehk_c.json loaded {len(names)} codes, {len(stock_ids)} stock_ids")
     # Force-load ListOfSecurities_c.xlsx to maximize coverage (including ETFs/REITs/recent changes)
     cache.fill_missing_from_official_xlsx(["__FORCE__"])
     merged = dict(cache._names)
     print(f"[names] after ListOfSecurities_c.xlsx merge: {len(merged)} codes")
-    return merged
+    return merged, stock_ids
 
 
 def fetch_eastmoney_names_fallback(missing_codes: List[str]) -> Dict[str, str]:
@@ -99,7 +100,7 @@ def fetch_eastmoney_names_fallback(missing_codes: List[str]) -> Dict[str, str]:
                 code = str(row.get("SECURITY_CODE") or "").strip().zfill(5)
                 abbr = str(row.get("SECURITY_NAME_ABBR") or "").strip()
                 if code and abbr:
-                    found[code] = abbr
+                    found[code] = hist.DELISTED_NAME_OVERRIDES_ZH.get(code, hist.to_hk_traditional(abbr))
         except Exception as exc:
             print(f"[names] EastMoney fallback batch error: {exc}")
         time.sleep(0.15)
@@ -166,7 +167,7 @@ def main() -> None:
     # Step 1: Load FX and official HKEX Traditional Chinese names
     fx_to_hkd, fx_updated_at = hist.fetch_fx_to_hkd()
     print(f"[fx] Rates to HKD ({fx_updated_at}): {fx_to_hkd}")
-    stock_names = fetch_stock_names_official()
+    stock_names, stock_ids = fetch_stock_names_official()
 
     # Step 2: Download missing XLS files with ThreadPoolExecutor(10)
     missing_marker_path = CACHE_DIR / ".not_found_404.json"
@@ -297,6 +298,7 @@ def main() -> None:
     hk_trading_dates = hist._compute_hk_trading_dates(records)
     latest_publish_date = reports_meta[-1]["publish_date"] if reports_meta else ""
 
+    live_prices_hkd = hist._load_live_prices_from_financials(DATA_DIR)
     # Step 5: Compute companies_summary early and IMMEDIATELY write /tmp/hkex_codes_2024_present.json
     # so @data-financials can start full 5Y extraction right away!
     companies_summary = hist.build_companies_summary(
@@ -305,6 +307,8 @@ def main() -> None:
         fx_to_hkd=fx_to_hkd,
         latest_publish_date=latest_publish_date,
         hk_trading_dates=hk_trading_dates,
+        stock_ids=stock_ids,
+        live_prices_hkd=live_prices_hkd,
     )
     codes_payload = {
         "as_of_trading_date": companies_summary["as_of_trading_date"],
@@ -320,6 +324,7 @@ def main() -> None:
                 "amount_ttm_hkd": c["amount_ttm_hkd"],
                 "amount_all_hkd": c["amount_all_hkd"],
                 "last_date": c["last_date"],
+                "is_active_hkex": c.get("is_active_hkex", True),
             }
             for c in companies_summary["companies"]
         ],
@@ -338,6 +343,7 @@ def main() -> None:
         fx_updated_at=fx_updated_at,
         latest_publish_date=latest_publish_date,
         change_lookback_days=30,
+        stock_ids=stock_ids,
     )
 
     # Step 7: Ensure latest 30 publish dates exist in pwa/public/data/{reports,xlsx,xls}/
@@ -347,27 +353,34 @@ def main() -> None:
     for d in (reports_dir, xlsx_dir, xls_dir):
         d.mkdir(parents=True, exist_ok=True)
 
-    # Re-apply upgraded stock names to latest 30 reports and write missing daily assets
+    # Re-apply upgraded stock names & overrides to latest 30 reports and write missing/updated daily assets
     latest_30_pub = [m["publish_date"] for m in reports_meta[-KEEP_DAILY_DATES:]]
     generated_daily = 0
     for pub_date in latest_30_pub:
         r_json = reports_dir / f"{pub_date}.json"
         r_xlsx = xlsx_dir / f"{pub_date}.xlsx"
         r_xls = xls_dir / f"{pub_date}.xls"
-        if r_json.exists() and r_xlsx.exists() and r_xls.exists():
-            continue
         rep = parsed_reports_by_pub[pub_date]
-        # Upgrade names in rep if fallback found any
+        name_changed = False
         for rec in rep.all_records:
-            if not rec.name_matched and rec.code in stock_names:
+            if rec.code in hist.DELISTED_NAME_OVERRIDES_ZH:
+                ov = hist.DELISTED_NAME_OVERRIDES_ZH[rec.code]
+                if rec.name_zh != ov:
+                    rec.name_zh = ov
+                    rec.name_matched = True
+                    name_changed = True
+            elif not rec.name_matched and rec.code in stock_names:
                 rec.name_zh = stock_names[rec.code]
                 rec.name_matched = True
-        if not r_json.exists():
+                name_changed = True
+        if r_json.exists() and r_xlsx.exists() and r_xls.exists() and not name_changed:
+            continue
+        if not r_json.exists() or name_changed:
             r_json.write_text(
                 json.dumps(rep.to_api_dict(), ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8",
             )
-        if not r_xlsx.exists():
+        if not r_xlsx.exists() or name_changed:
             r_xlsx.write_bytes(eng.export_analysis_xlsx(rep, price_decimals=2))
         if not r_xls.exists():
             r_xls.write_bytes(rep.raw_bytes)

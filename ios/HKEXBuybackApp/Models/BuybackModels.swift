@@ -59,6 +59,17 @@ struct BuybackRecord: Identifiable, Hashable {
         if t > 0 { return "庫存股" }
         return "未列明"
     }
+
+    var isAShare: Bool {
+        let s = secType.uppercased()
+        let m = method.lowercased()
+        return s.contains("A SHARE")
+            || s.contains("DOMESTIC")
+            || m.contains("shanghai")
+            || m.contains("shenzhen")
+            || m.contains("chinext")
+            || m.contains("star market")
+    }
 }
 
 struct CurrencySummary: Identifiable {
@@ -132,6 +143,7 @@ enum BuybackFormatter {
         case "USD": return "美元"
         case "GBP": return "英鎊"
         case "EUR": return "歐元"
+        case "MYR": return "馬幣"
         default: return currency
         }
     }

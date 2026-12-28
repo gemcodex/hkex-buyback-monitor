@@ -133,15 +133,125 @@ struct HistoryShardMeta: Codable, Identifiable, Hashable {
     }
 }
 
+struct YearlyPulseItem: Codable, Identifiable, Hashable {
+    let year: Int
+    let amountHKD: Double
+    let companies: Int
+    let tradingDates: Int
+
+    var id: Int { year }
+
+    enum CodingKeys: String, CodingKey {
+        case year, companies
+        case amountHKD = "amount_hkd"
+        case totalAmountHKD = "total_amount_hkd"
+        case tradingDates = "trading_dates"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        year = c.decodeLossyInt(forKey: .year) ?? 0
+        amountHKD = c.decodeLossyDouble(forKey: .amountHKD) ?? c.decodeLossyDouble(forKey: .totalAmountHKD) ?? 0
+        companies = c.decodeLossyInt(forKey: .companies) ?? 0
+        tradingDates = c.decodeLossyInt(forKey: .tradingDates) ?? 0
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(year, forKey: .year)
+        try c.encode(amountHKD, forKey: .amountHKD)
+        try c.encode(companies, forKey: .companies)
+        try c.encode(tradingDates, forKey: .tradingDates)
+    }
+}
+
+struct MonthlyPulseItem: Codable, Identifiable, Hashable {
+    let month: String
+    let amountHKD: Double
+    let companies: Int
+
+    var id: String { month }
+
+    enum CodingKeys: String, CodingKey {
+        case month, companies
+        case amountHKD = "amount_hkd"
+        case totalAmountHKD = "total_amount_hkd"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        month = c.decodeLossyString(forKey: .month) ?? ""
+        amountHKD = c.decodeLossyDouble(forKey: .amountHKD) ?? c.decodeLossyDouble(forKey: .totalAmountHKD) ?? 0
+        companies = c.decodeLossyInt(forKey: .companies) ?? 0
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(month, forKey: .month)
+        try c.encode(amountHKD, forKey: .amountHKD)
+        try c.encode(companies, forKey: .companies)
+    }
+}
+
+struct TopBuyerItem: Codable, Identifiable, Hashable {
+    let code: String
+    let nameZh: String
+    let amountHKD: Double
+    let days: Int
+    let cancelRatio: Double?
+
+    var id: String { code }
+
+    enum CodingKeys: String, CodingKey {
+        case code, days
+        case nameZh = "name_zh"
+        case amountHKD = "amount_hkd"
+        case cancelRatio = "cancel_ratio"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        code = c.decodeLossyString(forKey: .code) ?? ""
+        nameZh = c.decodeLossyString(forKey: .nameZh) ?? code
+        amountHKD = c.decodeLossyDouble(forKey: .amountHKD) ?? 0
+        days = c.decodeLossyInt(forKey: .days) ?? 0
+        cancelRatio = c.decodeLossyDouble(forKey: .cancelRatio)
+    }
+}
+
+struct MarketPulseSummary: Codable {
+    let yearlyTotals: [YearlyPulseItem]
+    let monthlyTotals: [MonthlyPulseItem]
+    let top2026: [TopBuyerItem]
+    let topAll: [TopBuyerItem]
+
+    enum CodingKeys: String, CodingKey {
+        case yearlyTotals = "yearly_totals"
+        case monthlyTotals = "monthly_totals"
+        case top2026 = "top_2026"
+        case topAll = "top_all"
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        yearlyTotals = (try? c.decodeIfPresent([YearlyPulseItem].self, forKey: .yearlyTotals)) ?? []
+        monthlyTotals = (try? c.decodeIfPresent([MonthlyPulseItem].self, forKey: .monthlyTotals)) ?? []
+        top2026 = (try? c.decodeIfPresent([TopBuyerItem].self, forKey: .top2026)) ?? []
+        topAll = (try? c.decodeIfPresent([TopBuyerItem].self, forKey: .topAll)) ?? []
+    }
+}
+
 struct HistoryIndex: Codable {
     let updatedAtHKT: String
     let firstTradingDate: String
     let latestTradingDate: String
+    let latestPublishDate: String?
     let totalRows: Int
     let totalCompanies: Int
     let fxToHKD: [String: Double]
     let shards: [HistoryShardMeta]
     let allTradingDates: [String]
+    let marketPulse: MarketPulseSummary?
 
     enum CodingKeys: String, CodingKey {
         case updatedAtHKT = "updated_at_hkt"
@@ -149,6 +259,7 @@ struct HistoryIndex: Codable {
         case minTradingDate = "min_trading_date"
         case latestTradingDate = "latest_trading_date"
         case maxTradingDate = "max_trading_date"
+        case latestPublishDate = "latest_publish_date"
         case totalRows = "total_rows"
         case totalRecords = "total_records"
         case totalCompanies = "total_companies"
@@ -157,6 +268,7 @@ struct HistoryIndex: Codable {
         case allTradingDates = "all_trading_dates"
         case tradingDates = "trading_dates"
         case years
+        case marketPulse = "market_pulse"
     }
 
     init(from decoder: Decoder) throws {
@@ -168,10 +280,11 @@ struct HistoryIndex: Codable {
         latestTradingDate = c.decodeLossyString(forKey: .maxTradingDate)
             ?? c.decodeLossyString(forKey: .latestTradingDate)
             ?? ""
+        latestPublishDate = c.decodeLossyString(forKey: .latestPublishDate)
         totalRows = c.decodeLossyInt(forKey: .totalRecords) ?? c.decodeLossyInt(forKey: .totalRows) ?? 0
         totalCompanies = c.decodeLossyInt(forKey: .totalCompanies) ?? 0
         fxToHKD = (try? c.decodeIfPresent([String: Double].self, forKey: .fxToHKD)) ?? [
-            "HKD": 1.0, "RMB": 1.085, "CNY": 1.085, "USD": 7.78, "GBP": 9.85, "EUR": 8.35
+            "HKD": 1.0, "RMB": 1.1727, "CNY": 1.1727, "USD": 7.8382, "GBP": 10.0242, "EUR": 8.3853, "MYR": 1.76
         ]
         if let s = try? c.decodeIfPresent([HistoryShardMeta].self, forKey: .shards) {
             shards = s
@@ -188,6 +301,7 @@ struct HistoryIndex: Codable {
         allTradingDates = (try? c.decodeIfPresent([String].self, forKey: .allTradingDates))
             ?? (try? c.decodeIfPresent([String].self, forKey: .tradingDates))
             ?? []
+        marketPulse = try? c.decodeIfPresent(MarketPulseSummary.self, forKey: .marketPulse)
     }
 
     func encode(to encoder: Encoder) throws {
@@ -195,11 +309,13 @@ struct HistoryIndex: Codable {
         try c.encode(updatedAtHKT, forKey: .updatedAtHKT)
         try c.encode(firstTradingDate, forKey: .firstTradingDate)
         try c.encode(latestTradingDate, forKey: .latestTradingDate)
+        try c.encodeIfPresent(latestPublishDate, forKey: .latestPublishDate)
         try c.encode(totalRows, forKey: .totalRows)
         try c.encode(totalCompanies, forKey: .totalCompanies)
         try c.encode(fxToHKD, forKey: .fxToHKD)
         try c.encode(shards, forKey: .shards)
         try c.encode(allTradingDates, forKey: .allTradingDates)
+        try c.encodeIfPresent(marketPulse, forKey: .marketPulse)
     }
 }
 
@@ -224,6 +340,17 @@ struct HistoryBuybackRow: Identifiable, Hashable {
     let cumShares: Int?
     let cumPct: Double?
     let secType: String
+
+    var isAShare: Bool {
+        let s = secType.uppercased()
+        let m = method.lowercased()
+        return s.contains("A SHARE")
+            || s.contains("DOMESTIC")
+            || m.contains("shanghai")
+            || m.contains("shenzhen")
+            || m.contains("chinext")
+            || m.contains("star market")
+    }
 
     var vwap: Double? {
         guard shares > 0, amount > 0 else { return nil }
@@ -291,13 +418,14 @@ struct HistoryShardPayload: Decodable {
 
             let shares = val(row, "shares")?.intValue ?? 0
             let high = val(row, "high")?.doubleValue
-            let low = val(row, "low")?.doubleValue
+            let low = val(row, "low")?.doubleValue ?? high
             let amt = val(row, "amount")?.doubleValue ?? 0
+            let effAmt: Double = (amt <= 0 && shares > 0 && (high ?? 0) > 0) ? Double(shares) * (((high ?? 0) + (low ?? high ?? 0)) / 2.0) : amt
 
             let currIdx = val(row, "curr_idx")?.intValue ?? 0
             let curr = (0..<currencies.count).contains(currIdx) ? currencies[currIdx] : "HKD"
-            let fx = fxToHKD[curr.uppercased()] ?? (curr.uppercased() == "RMB" || curr.uppercased() == "CNY" ? 1.085 : 1.0)
-            let amtHKD = amt * fx
+            let fx = fxToHKD[curr.uppercased()] ?? (curr.uppercased() == "RMB" || curr.uppercased() == "CNY" ? 1.1727 : 1.0)
+            let amtHKD = effAmt * fx
 
             let methIdx = val(row, "method_idx")?.intValue ?? 0
             let method = (0..<methods.count).contains(methIdx) ? methods[methIdx] : ""
@@ -320,7 +448,7 @@ struct HistoryShardPayload: Decodable {
                 shares: shares,
                 highPrice: high,
                 lowPrice: low,
-                amount: amt,
+                amount: effAmt,
                 amountHKD: amtHKD,
                 currency: curr,
                 method: method,
@@ -349,6 +477,7 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
     let days2026: Int
     let days60d: Int
     let days20d: Int
+    let days5d: Int
     let amountAllHKD: Double
     let amount2024HKD: Double
     let amount2025HKD: Double
@@ -363,7 +492,26 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
     let cancelRatio: Double?
     let vwapAllHKD: Double?
     let vwap2026HKD: Double?
+    let vwap2025HKD: Double?
+    let vwap2024HKD: Double?
     let vwap60dHKD: Double?
+    let marketScope: String
+    let hkDaysAll: Int
+    let hkDays2024: Int
+    let hkDays2025: Int
+    let hkDays2026: Int
+    let hkDays60d: Int
+    let hkDays20d: Int
+    let hkDays5d: Int
+    let hkVwapAllHKD: Double?
+    let hkVwap2026HKD: Double?
+    let hkVwap2025HKD: Double?
+    let hkVwap2024HKD: Double?
+    let hkVwap60dHKD: Double?
+    let aVwapRMB: Double?
+    let hasPriceBreak: Bool
+    let hkexStockId: Int?
+    let isActiveHkex: Bool
     let highAll: Double?
     let lowAll: Double?
     let lastPriceHigh: Double?
@@ -388,6 +536,7 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
         case days2026 = "days_2026"
         case days60d = "days_60d"
         case days20d = "days_20d"
+        case days5d = "days_5d"
         case amountAllHKD = "amount_all_hkd"
         case amount2024HKD = "amount_2024_hkd"
         case amount2025HKD = "amount_2025_hkd"
@@ -402,7 +551,26 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
         case cancelRatio = "cancel_ratio"
         case vwapAllHKD = "vwap_all_hkd"
         case vwap2026HKD = "vwap_2026_hkd"
+        case vwap2025HKD = "vwap_2025_hkd"
+        case vwap2024HKD = "vwap_2024_hkd"
         case vwap60dHKD = "vwap_60d_hkd"
+        case marketScope = "market_scope"
+        case hkDaysAll = "hk_days_all"
+        case hkDays2024 = "hk_days_2024"
+        case hkDays2025 = "hk_days_2025"
+        case hkDays2026 = "hk_days_2026"
+        case hkDays60d = "hk_days_60d"
+        case hkDays20d = "hk_days_20d"
+        case hkDays5d = "hk_days_5d"
+        case hkVwapAllHKD = "hk_vwap_all_hkd"
+        case hkVwap2026HKD = "hk_vwap_2026_hkd"
+        case hkVwap2025HKD = "hk_vwap_2025_hkd"
+        case hkVwap2024HKD = "hk_vwap_2024_hkd"
+        case hkVwap60dHKD = "hk_vwap_60d_hkd"
+        case aVwapRMB = "a_vwap_rmb"
+        case hasPriceBreak = "has_price_break"
+        case hkexStockId = "hkex_stock_id"
+        case isActiveHkex = "is_active_hkex"
         case highAll = "high_all"
         case lowAll = "low_all"
         case lastPriceHigh = "last_price_high"
@@ -430,6 +598,7 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
         days2026 = c.decodeLossyInt(forKey: .days2026) ?? 0
         days60d = c.decodeLossyInt(forKey: .days60d) ?? 0
         days20d = c.decodeLossyInt(forKey: .days20d) ?? 0
+        days5d = c.decodeLossyInt(forKey: .days5d) ?? 0
         amountAllHKD = c.decodeLossyDouble(forKey: .amountAllHKD) ?? 0
         amount2024HKD = c.decodeLossyDouble(forKey: .amount2024HKD) ?? 0
         amount2025HKD = c.decodeLossyDouble(forKey: .amount2025HKD) ?? 0
@@ -444,7 +613,27 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
         cancelRatio = c.decodeLossyDouble(forKey: .cancelRatio)
         vwapAllHKD = c.decodeLossyDouble(forKey: .vwapAllHKD)
         vwap2026HKD = c.decodeLossyDouble(forKey: .vwap2026HKD)
+        vwap2025HKD = c.decodeLossyDouble(forKey: .vwap2025HKD)
+        vwap2024HKD = c.decodeLossyDouble(forKey: .vwap2024HKD)
         vwap60dHKD = c.decodeLossyDouble(forKey: .vwap60dHKD)
+        let decodedScope = c.decodeLossyString(forKey: .marketScope) ?? "HK_ONLY"
+        marketScope = decodedScope
+        hkDaysAll = c.decodeLossyInt(forKey: .hkDaysAll) ?? (decodedScope == "A_ONLY" ? 0 : daysAll)
+        hkDays2024 = c.decodeLossyInt(forKey: .hkDays2024) ?? (decodedScope == "A_ONLY" ? 0 : days2024)
+        hkDays2025 = c.decodeLossyInt(forKey: .hkDays2025) ?? (decodedScope == "A_ONLY" ? 0 : days2025)
+        hkDays2026 = c.decodeLossyInt(forKey: .hkDays2026) ?? (decodedScope == "A_ONLY" ? 0 : days2026)
+        hkDays60d = c.decodeLossyInt(forKey: .hkDays60d) ?? (decodedScope == "A_ONLY" ? 0 : days60d)
+        hkDays20d = c.decodeLossyInt(forKey: .hkDays20d) ?? (decodedScope == "A_ONLY" ? 0 : days20d)
+        hkDays5d = c.decodeLossyInt(forKey: .hkDays5d) ?? (decodedScope == "A_ONLY" ? 0 : days5d)
+        hkVwapAllHKD = c.decodeLossyDouble(forKey: .hkVwapAllHKD)
+        hkVwap2026HKD = c.decodeLossyDouble(forKey: .hkVwap2026HKD)
+        hkVwap2025HKD = c.decodeLossyDouble(forKey: .hkVwap2025HKD)
+        hkVwap2024HKD = c.decodeLossyDouble(forKey: .hkVwap2024HKD)
+        hkVwap60dHKD = c.decodeLossyDouble(forKey: .hkVwap60dHKD)
+        aVwapRMB = c.decodeLossyDouble(forKey: .aVwapRMB)
+        hasPriceBreak = c.decodeLossyBool(forKey: .hasPriceBreak) ?? false
+        hkexStockId = c.decodeLossyInt(forKey: .hkexStockId)
+        isActiveHkex = c.decodeLossyBool(forKey: .isActiveHkex) ?? true
         highAll = c.decodeLossyDouble(forKey: .highAll)
         lowAll = c.decodeLossyDouble(forKey: .lowAll)
         lastPriceHigh = c.decodeLossyDouble(forKey: .lastPriceHigh)
@@ -458,21 +647,53 @@ struct CompanySummary: Identifiable, Hashable, Decodable {
 
     func amount(for window: ScreenerWindow) -> Double {
         switch window {
+        case .last5d: return amount5dHKD
         case .last20d: return amount20dHKD
         case .last60d: return amount60dHKD
         case .y2026: return amount2026HKD
         case .y2025: return amount2025HKD
+        case .y2024: return amount2024HKD
         case .all2024: return amountAllHKD
         }
     }
 
     func days(for window: ScreenerWindow) -> Int {
         switch window {
+        case .last5d: return days5d
         case .last20d: return days20d
         case .last60d: return days60d
         case .y2026: return days2026
         case .y2025: return days2025
+        case .y2024: return days2024
         case .all2024: return daysAll
+        }
+    }
+
+    func hkDays(for window: ScreenerWindow) -> Int {
+        switch window {
+        case .last5d: return hkDays5d
+        case .last20d: return hkDays20d
+        case .last60d: return hkDays60d
+        case .y2026: return hkDays2026
+        case .y2025: return hkDays2025
+        case .y2024: return hkDays2024
+        case .all2024: return hkDaysAll
+        }
+    }
+
+    func hkVwap(for window: ScreenerWindow) -> Double? {
+        guard marketScope != "A_ONLY" else { return nil }
+        switch window {
+        case .last5d, .last20d, .last60d:
+            return hkVwap60dHKD ?? hkVwapAllHKD
+        case .y2026:
+            return hkVwap2026HKD
+        case .y2025:
+            return hkVwap2025HKD
+        case .y2024:
+            return hkVwap2024HKD
+        case .all2024:
+            return hkVwapAllHKD
         }
     }
 
@@ -530,6 +751,19 @@ enum SignalBucket: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 
     var titleZh: String {
+        titleZh(isCustom: false)
+    }
+
+    func titleZh(isCustom: Bool) -> String {
+        if isCustom {
+            switch self {
+            case .newlyInitiated: return "較基準日新進場"
+            case .resumed: return "較基準日回歸回購"
+            case .continuing: return "兩日均回購"
+            case .stopped1d: return "較基準日退場"
+            case .pausedRegular: return "常規買家近期暫停"
+            }
+        }
         switch self {
         case .newlyInitiated: return "新加入回購"
         case .resumed: return "休整後重啟"
@@ -570,7 +804,9 @@ struct SignalEntry: Identifiable, Hashable, Decodable {
     let shares: Int
     let sharesChgPct: Double?
     let vwap: Double?
+    let vwapHKD: Double?
     let curr: String
+    let isAOnly: Bool
     let cumPct: Double?
     let streak: Int
     let gapDays: Int
@@ -586,6 +822,8 @@ struct SignalEntry: Identifiable, Hashable, Decodable {
 
     enum CodingKeys: String, CodingKey {
         case code, shares, vwap, curr, streak
+        case vwapHKD = "vwap_hkd"
+        case isAOnly = "is_a_only"
         case nameZh = "name_zh"
         case companyEn = "company_en"
         case amountHKD = "amount_hkd"
@@ -621,7 +859,9 @@ struct SignalEntry: Identifiable, Hashable, Decodable {
         shares: Int = 0,
         sharesChgPct: Double? = nil,
         vwap: Double? = nil,
+        vwapHKD: Double? = nil,
         curr: String = "HKD",
+        isAOnly: Bool = false,
         cumPct: Double? = nil,
         streak: Int = 0,
         gapDays: Int = 0,
@@ -642,7 +882,9 @@ struct SignalEntry: Identifiable, Hashable, Decodable {
         self.shares = shares
         self.sharesChgPct = sharesChgPct
         self.vwap = vwap
+        self.vwapHKD = vwapHKD
         self.curr = curr
+        self.isAOnly = isAOnly
         self.cumPct = cumPct
         self.streak = streak
         self.gapDays = gapDays
@@ -674,7 +916,9 @@ struct SignalEntry: Identifiable, Hashable, Decodable {
         vwap = c.decodeLossyDouble(forKey: .vwap)
             ?? c.decodeLossyDouble(forKey: .prevHigh)
             ?? c.decodeLossyDouble(forKey: .lastHigh)
+        vwapHKD = c.decodeLossyDouble(forKey: .vwapHKD)
         curr = c.decodeLossyString(forKey: .curr) ?? "HKD"
+        isAOnly = c.decodeLossyBool(forKey: .isAOnly) ?? false
         cumPct = c.decodeLossyDouble(forKey: .cumPct) ?? c.decodeLossyDouble(forKey: .latestCumPct)
         streak = c.decodeLossyInt(forKey: .streak) ?? c.decodeLossyInt(forKey: .streakBefore) ?? 0
         gapDays = c.decodeLossyInt(forKey: .gapDays) ?? c.decodeLossyInt(forKey: .daysPaused) ?? 0
@@ -696,6 +940,7 @@ struct DayChangesSnapshot: Identifiable, Decodable {
     let continuing: [SignalEntry]
     let stopped1d: [SignalEntry]
     let pausedRegular: [SignalEntry]
+    let isCustomComparison: Bool
 
     var id: String { "\(targetDate)_vs_\(compareDate)" }
 
@@ -710,6 +955,7 @@ struct DayChangesSnapshot: Identifiable, Decodable {
         case resumed, continuing
         case stopped1d = "stopped_1d"
         case pausedRegular = "paused_regular"
+        case isCustomComparison = "is_custom_comparison"
     }
 
     init(
@@ -719,7 +965,8 @@ struct DayChangesSnapshot: Identifiable, Decodable {
         resumed: [SignalEntry],
         continuing: [SignalEntry],
         stopped1d: [SignalEntry],
-        pausedRegular: [SignalEntry]
+        pausedRegular: [SignalEntry],
+        isCustomComparison: Bool = false
     ) {
         self.targetDate = targetDate
         self.compareDate = compareDate
@@ -728,6 +975,7 @@ struct DayChangesSnapshot: Identifiable, Decodable {
         self.continuing = continuing
         self.stopped1d = stopped1d
         self.pausedRegular = pausedRegular
+        self.isCustomComparison = isCustomComparison
     }
 
     init(from decoder: Decoder) throws {
@@ -745,6 +993,7 @@ struct DayChangesSnapshot: Identifiable, Decodable {
         continuing = (try? c.decodeIfPresent([SignalEntry].self, forKey: .continuing)) ?? []
         stopped1d = (try? c.decodeIfPresent([SignalEntry].self, forKey: .stopped1d)) ?? []
         pausedRegular = (try? c.decodeIfPresent([SignalEntry].self, forKey: .pausedRegular)) ?? []
+        isCustomComparison = c.decodeLossyBool(forKey: .isCustomComparison) ?? false
     }
 
     func items(for bucket: SignalBucket) -> [SignalEntry] {
@@ -955,6 +1204,8 @@ struct ValuationSnapshot: Hashable, Decodable {
     let divYieldAftertax: Double?
     let buybackYieldTTM: Double?
     let totalYieldAftertax: Double?
+    let isSpecialDivSuspect: Bool
+    let isExtremeFcfOutlier: Bool
     let issuedShares: Double?
     let strictNetCashHKD: Double?
     let strictFCFHKD: Double?
@@ -985,6 +1236,8 @@ struct ValuationSnapshot: Hashable, Decodable {
         case divYieldAftertax = "div_yield_aftertax"
         case buybackYieldTTM = "buyback_yield_ttm"
         case totalYieldAftertax = "total_yield_aftertax"
+        case isSpecialDivSuspect = "is_special_div_suspect"
+        case isExtremeFcfOutlier = "is_extreme_fcf_outlier"
         case issuedShares = "issued_shares"
         case strictNetCashHKD = "strict_net_cash_hkd"
         case strictFCFHKD = "strict_fcf_hkd"
@@ -1056,12 +1309,18 @@ struct ValuationSnapshot: Hashable, Decodable {
         divYieldPretax = c.decodeLossyDouble(forKey: .divYieldPretax)
         divYieldAftertax = c.decodeLossyDouble(forKey: .divYieldAftertax)
             ?? divYieldPretax.map { $0 * (1.0 - divTaxRate) }
-        buybackYieldTTM = c.decodeLossyDouble(forKey: .buybackYieldTTM)
+        let rawBBYield = c.decodeLossyDouble(forKey: .buybackYieldTTM)
+        buybackYieldTTM = rawBBYield ?? (ahMcapHKD != nil ? 0.0 : nil)
         totalYieldAftertax = c.decodeLossyDouble(forKey: .totalYieldAftertax)
             ?? {
                 if divYieldAftertax == nil && buybackYieldTTM == nil { return nil }
                 return (divYieldAftertax ?? 0) + (buybackYieldTTM ?? 0)
             }()
+        isSpecialDivSuspect = c.decodeLossyBool(forKey: .isSpecialDivSuspect) ?? ((divYieldPretax ?? 0) >= 15.0)
+        isExtremeFcfOutlier = c.decodeLossyBool(forKey: .isExtremeFcfOutlier) ?? {
+            guard let f = fcfYieldPct else { return false }
+            return abs(f) >= 80.0
+        }()
 
         issuedShares = c.decodeLossyDouble(forKey: .issuedShares) ?? sc?.issuedShares
         strictNetCashHKD = c.decodeLossyDouble(forKey: .strictNetCashHKD) ?? sc?.netCashHKD
@@ -1089,7 +1348,12 @@ struct CompanyFinancials: Identifiable, Hashable, Decodable {
     let nameZh: String
     let orgType: String
     let isFinancial: Bool
+    let isReit: Bool
+    let hasStatements: Bool
+    let isDelisted: Bool
     let tableCurrency: String
+    let currLabel: String
+    let fyEnd: String?
     let secTypeZh: String
     let divTaxRate: Double
     let redLines: [String]
@@ -1107,7 +1371,12 @@ struct CompanyFinancials: Identifiable, Hashable, Decodable {
         case nameZh = "name_zh"
         case orgType = "org_type"
         case isFinancial = "is_financial"
+        case isReit = "is_reit"
+        case hasStatements = "has_statements"
+        case isDelisted = "is_delisted"
         case tableCurrency = "table_currency"
+        case currLabel = "curr_label"
+        case fyEnd = "fy_end"
         case curr
         case secTypeZh = "sec_type_zh"
         case divTaxRate = "div_tax_rate"
@@ -1124,9 +1393,15 @@ struct CompanyFinancials: Identifiable, Hashable, Decodable {
         orgType = container.decodeLossyString(forKey: .orgType) ?? "一般企業"
         isFinancial = container.decodeLossyBool(forKey: .isFinancial)
             ?? (orgType.contains("银行") || orgType.contains("銀行") || orgType.contains("保险") || orgType.contains("保險"))
-        tableCurrency = container.decodeLossyString(forKey: .tableCurrency)
+        isReit = container.decodeLossyBool(forKey: .isReit) ?? orgType.uppercased().contains("REIT")
+        isDelisted = container.decodeLossyBool(forKey: .isDelisted) ?? false
+        let decodedCurr = container.decodeLossyString(forKey: .tableCurrency)
             ?? container.decodeLossyString(forKey: .curr)
             ?? "HKD"
+        tableCurrency = decodedCurr
+        currLabel = container.decodeLossyString(forKey: .currLabel)
+            ?? (decodedCurr == "RMB" || decodedCurr == "CNY" ? "人民幣 (RMB)" : "港元 (\(decodedCurr))")
+        fyEnd = container.decodeLossyString(forKey: .fyEnd)
         valFallbackSecType: do {
             let v = (try? container.decodeIfPresent(ValuationSnapshot.self, forKey: .val))
                 ?? (try? container.decodeIfPresent(ValuationSnapshot.self, forKey: .valuation))
@@ -1136,15 +1411,20 @@ struct CompanyFinancials: Identifiable, Hashable, Decodable {
             divTaxRate = container.decodeLossyDouble(forKey: .divTaxRate) ?? v?.divTaxRate ?? (secTypeZh == "H股" || secTypeZh == "紅籌股" ? 0.10 : 0.0)
         }
         redLines = (try? container.decodeIfPresent([String].self, forKey: .redLines)) ?? []
-        income = (try? container.decodeIfPresent([IncomeStatementRow].self, forKey: .income))
+        let inc = (try? container.decodeIfPresent([IncomeStatementRow].self, forKey: .income))
             ?? (try? container.decodeIfPresent([IncomeStatementRow].self, forKey: .i))
             ?? []
-        balance = (try? container.decodeIfPresent([BalanceSheetRow].self, forKey: .balance))
+        let bal = (try? container.decodeIfPresent([BalanceSheetRow].self, forKey: .balance))
             ?? (try? container.decodeIfPresent([BalanceSheetRow].self, forKey: .b))
             ?? []
-        cashflow = (try? container.decodeIfPresent([CashFlowRow].self, forKey: .cashflow))
+        let cf = (try? container.decodeIfPresent([CashFlowRow].self, forKey: .cashflow))
             ?? (try? container.decodeIfPresent([CashFlowRow].self, forKey: .c))
             ?? []
+        income = inc
+        balance = bal
+        cashflow = cf
+        hasStatements = container.decodeLossyBool(forKey: .hasStatements)
+            ?? (!inc.isEmpty || !bal.isEmpty || !cf.isEmpty)
         provenance = container.decodeLossyString(forKey: .provenance)
             ?? "Tier-2 結構化財報數據（待核實港交所官方年報原件頁碼）"
     }
@@ -1198,10 +1478,12 @@ struct Financials5YResponse: Decodable {
 // MARK: - 6. Screener Enums
 
 enum ScreenerWindow: String, CaseIterable, Identifiable {
+    case last5d = "近5日"
     case last20d = "近20日"
     case last60d = "近60日"
     case y2026 = "2026至今"
     case y2025 = "2025全年"
+    case y2024 = "2024全年"
     case all2024 = "2024至今"
 
     var id: String { rawValue }

@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 import UIKit
 
@@ -10,6 +11,8 @@ final class BuybackViewModel: ObservableObject {
     @Published var selectedTab: BuybackSortTab = .byAmount
     @Published var selectedCurrency: String = "ALL"
     @Published var searchText: String = ""
+    @Published var watchlistOnly: Bool = false
+    @Published var viewAsTable: Bool = false
     @Published var isLoading: Bool = false
     @Published var errorMessage: String?
     @Published var liveQuotes: [String: LiveStockQuote] = [:]
@@ -22,26 +25,26 @@ final class BuybackViewModel: ObservableObject {
         return f
     }()
 
-    func buybackMcapRatio(for rec: BuybackRecord) -> Double? {
+    func buybackMcapRatio(for rec: BuybackRecord, fxMap: [String: Double]? = nil) -> Double? {
         guard let q = liveQuotes[rec.code],
               let mcapYi = q.totalMktCapYi, mcapYi > 0,
               let agg = rec.aggregatePrice else { return nil }
-        let fxToHkd: [String: Double] = ["HKD": 1.0, "RMB": 1.09, "CNY": 1.09, "USD": 7.78, "GBP": 9.85, "EUR": 8.35]
+        let fxToHkd = fxMap ?? ["HKD": 1.0, "RMB": 1.17, "CNY": 1.17, "USD": 7.84, "GBP": 10.02, "EUR": 8.39, "MYR": 1.72]
         let mcapHkd = (mcapYi * 100_000_000.0) * (fxToHkd[q.currency.uppercased()] ?? 1.0)
         let aggHkd = agg * (fxToHkd[rec.currency.uppercased()] ?? 1.0)
         guard mcapHkd > 0 else { return nil }
         return aggHkd / mcapHkd
     }
 
-    var filteredRecords: [BuybackRecord] {
+    func filteredRecords(watchlist: Set<String> = [], fxMap: [String: Double]? = nil) -> [BuybackRecord] {
         guard let report else { return [] }
         let base: [BuybackRecord]
         switch selectedTab {
         case .byAmount: base = report.sortedByAmount
         case .byMcapPct:
             base = report.targetRecords.sorted { a, b in
-                let ra = buybackMcapRatio(for: a)
-                let rb = buybackMcapRatio(for: b)
+                let ra = buybackMcapRatio(for: a, fxMap: fxMap)
+                let rb = buybackMcapRatio(for: b, fxMap: fxMap)
                 switch (ra, rb) {
                 case let (x?, y?): return x != y ? x > y : a.code < b.code
                 case (_?, nil): return true
@@ -54,17 +57,18 @@ final class BuybackViewModel: ObservableObject {
         }
 
         return base.filter { rec in
+            if watchlistOnly && !watchlist.contains(rec.code) {
+                return false
+            }
             if selectedCurrency != "ALL" && rec.currency != selectedCurrency {
                 return false
             }
-            let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard !q.isEmpty else { return true }
-            let strippedQ = q.drop(while: { $0 == "0" })
-            let strippedCode = rec.code.drop(while: { $0 == "0" })
-            return rec.code.contains(q)
-                || (!strippedQ.isEmpty && strippedCode.contains(strippedQ))
-                || rec.nameZh.lowercased().contains(q)
-                || rec.companyEn.lowercased().contains(q)
+            return ProSearchNormalizer.matches(
+                query: searchText,
+                code: rec.code,
+                nameZh: rec.nameZh,
+                companyEn: rec.companyEn
+            )
         }
     }
 
@@ -168,16 +172,33 @@ struct TodayBuybackView: View {
     @EnvironmentObject private var subscription: SubscriptionManager
     @StateObject private var vm = BuybackViewModel()
     @State private var selectedRecord: BuybackRecord?
+    @State private var selectedPulseCode: CodeSheetItem?
     @State private var showingQA = false
     @State private var showingDatePicker = false
+    @State private var showingPaywall = false
+    @State private var showMarketPulse = false
     @State private var shareFileItem: ShareFileItem?
     @State private var exportError: String?
+
+    private var displayedRecords: [BuybackRecord] {
+        vm.filteredRecords(watchlist: proDB.watchlist, fxMap: proDB.fxToHKD)
+    }
+
+    private var isTableActive: Bool {
+        vm.viewAsTable || vm.selectedTab == .officialOrder
+    }
 
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
                     proSyncBanner
+                    if let pulse = proDB.historyIndex?.marketPulse {
+                        marketPulsePanel(pulse)
+                    }
+                    if !proDB.watchlist.isEmpty {
+                        watchlistRadarStrip
+                    }
                     dateHeaderCard
 
                     if let report = vm.report {
@@ -222,8 +243,11 @@ struct TodayBuybackView: View {
                 BuybackDetailSheet(
                     record: rec,
                     quote: vm.liveQuotes[rec.code],
-                    buybackMcapRatio: vm.buybackMcapRatio(for: rec)
+                    buybackMcapRatio: vm.buybackMcapRatio(for: rec, fxMap: proDB.fxToHKD)
                 )
+            }
+            .sheet(item: $selectedPulseCode) { item in
+                BuybackDetailSheet(code: item.code)
             }
             .sheet(isPresented: $showingQA) {
                 if let report = vm.report {
@@ -232,6 +256,9 @@ struct TodayBuybackView: View {
             }
             .sheet(isPresented: $showingDatePicker) {
                 datePickerSheet
+            }
+            .sheet(isPresented: $showingPaywall) {
+                PaywallSheet()
             }
             .sheet(item: $shareFileItem) { item in
                 ActivityShareSheet(activityItems: [item.url])
@@ -292,6 +319,133 @@ struct TodayBuybackView: View {
         .buttonStyle(.plain)
     }
 
+    private func marketPulsePanel(_ pulse: MarketPulseSummary) -> some View {
+        DisclosureGroup(isExpanded: $showMarketPulse) {
+            VStack(alignment: .leading, spacing: 10) {
+                if !pulse.yearlyTotals.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(pulse.yearlyTotals) { yr in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("\(yr.year) 年")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                Text(ProFormat.moneyHKD(yr.amountHKD))
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                                Text("\(yr.companies) 間")
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .padding(8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color(.tertiarySystemGroupedBackground))
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        }
+                    }
+                }
+
+                if !pulse.monthlyTotals.isEmpty {
+                    Chart(pulse.monthlyTotals) { m in
+                        BarMark(
+                            x: .value("月份", m.month),
+                            y: .value("億港元", m.amountHKD / 100_000_000.0)
+                        )
+                        .foregroundStyle(Color("AccentColor").gradient)
+                    }
+                    .chartXAxis {
+                        AxisMarks(values: .automatic(desiredCount: 4))
+                    }
+                    .frame(height: 135)
+                }
+
+                if !pulse.top2026.isEmpty {
+                    Text("2026 回購王 Top 12")
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(.secondary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 6) {
+                            ForEach(pulse.top2026) { item in
+                                Button {
+                                    selectedPulseCode = CodeSheetItem(code: item.code)
+                                } label: {
+                                    HStack(spacing: 4) {
+                                        Text(item.nameZh.isEmpty ? item.code : item.nameZh)
+                                            .font(.caption2.weight(.semibold))
+                                        Text(ProFormat.moneyHKD(item.amountHKD))
+                                            .font(.caption2.monospacedDigit())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 9)
+                                    .padding(.vertical, 5)
+                                    .background(Color(.tertiarySystemGroupedBackground))
+                                    .clipShape(Capsule())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .padding(.top, 8)
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "waveform.path.ecg")
+                    .foregroundColor(Color("AccentColor"))
+                Text("2024–2026 全市場回購脈搏")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.primary)
+            }
+        }
+        .padding(12)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+
+    private var watchlistRadarStrip: some View {
+        let codes = Array(proDB.watchlist).sorted()
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Label("自選觀察雷達（\(codes.count)）", systemImage: "star.fill")
+                    .font(.caption.weight(.bold))
+                    .foregroundColor(.orange)
+                Spacer()
+                Button(vm.watchlistOnly ? "顯示全部" : "僅看自選") {
+                    vm.watchlistOnly.toggle()
+                }
+                .font(.caption2.weight(.semibold))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(codes, id: \.self) { code in
+                        let name = proDB.companiesByCode[code]?.nameZh ?? code
+                        let activeToday = vm.report?.targetRecords.contains(where: { $0.code == code }) ?? false
+                        Button {
+                            selectedPulseCode = CodeSheetItem(code: code)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(activeToday ? Color.green : Color.secondary.opacity(0.4))
+                                    .frame(width: 6, height: 6)
+                                Text("\(code) \(name)")
+                                    .font(.caption2.weight(.semibold))
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color(.tertiarySystemGroupedBackground))
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+        .padding(11)
+        .background(Color(.secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+
     private var dateHeaderCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -306,9 +460,13 @@ struct TodayBuybackView: View {
                 }
                 Spacer()
                 Button {
-                    showingDatePicker = true
+                    if subscription.isProUnlocked {
+                        showingDatePicker = true
+                    } else {
+                        showingPaywall = true
+                    }
                 } label: {
-                    Label("自選日期", systemImage: "calendar")
+                    Label(subscription.isProUnlocked ? "自選日期" : "Pro 歷史", systemImage: subscription.isProUnlocked ? "calendar" : "lock.fill")
                         .font(.caption.weight(.semibold))
                 }
             }
@@ -316,20 +474,29 @@ struct TodayBuybackView: View {
             if !vm.availableDates.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
-                        ForEach(vm.availableDates, id: \.self) { dateStr in
+                        ForEach(Array(vm.availableDates.enumerated()), id: \.element) { idx, dateStr in
                             let isSelected = dateStr == vm.selectedDateISO
+                            let isLocked = !subscription.isProUnlocked && idx >= 3
                             Button {
-                                if !isSelected {
+                                if isLocked {
+                                    showingPaywall = true
+                                } else if !isSelected {
                                     Task { await vm.loadReport(publishDate: dateStr) }
                                 }
                             } label: {
-                                Text(String(dateStr.dropFirst(5)))
-                                    .font(.caption.weight(.semibold).monospacedDigit())
-                                    .padding(.horizontal, 11)
-                                    .padding(.vertical, 6)
-                                    .background(isSelected ? Color("AccentColor") : Color(.tertiarySystemGroupedBackground))
-                                    .foregroundColor(isSelected ? .white : .primary)
-                                    .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                                HStack(spacing: 3) {
+                                    if isLocked {
+                                        Image(systemName: "lock.fill")
+                                            .font(.system(size: 9))
+                                    }
+                                    Text(String(dateStr.dropFirst(5)))
+                                }
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 6)
+                                .background(isSelected ? Color("AccentColor") : Color(.tertiarySystemGroupedBackground))
+                                .foregroundColor(isSelected ? .white : (isLocked ? .secondary : .primary))
+                                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                             }
                         }
                     }
@@ -342,22 +509,30 @@ struct TodayBuybackView: View {
     }
 
     private func summaryGrid(report: BuybackReportResult) -> some View {
+        let fx = proDB.fxToHKD
+        let grandHKD = report.currencyTotals.reduce(0.0) { acc, item in
+            acc + item.totalAmount * (fx[item.currency.uppercased()] ?? 1.0)
+        }
         let hkd = report.currencySummary(for: "HKD")
+        let nonHKD = report.currencyTotals.filter { $0.currency.uppercased() != "HKD" }
+        let nonHKDStr = nonHKD.isEmpty
+            ? "當日無外幣回購"
+            : nonHKD.map { "\($0.currency) \(BuybackFormatter.compactMoney($0.totalAmount, currency: $0.currency))" }.joined(separator: " · ")
         let rmb = report.currencySummary(for: "RMB")
         let columns = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
 
         return LazyVGrid(columns: columns, spacing: 8) {
             statCard(
-                title: "港元回購總額",
-                badge: "\(hkd?.count ?? 0) 筆",
-                value: BuybackFormatter.compactMoney(hkd?.totalAmount ?? 0, currency: "HKD"),
-                subtitle: "\(BuybackFormatter.formatInt(hkd?.totalShares ?? 0)) 股"
+                title: "全市場折合港元",
+                badge: "\(report.targetRecords.count) 筆",
+                value: ProFormat.moneyHKD(grandHKD),
+                subtitle: "港幣原幣 \(BuybackFormatter.compactMoney(hkd?.totalAmount ?? 0, currency: "HKD"))"
             )
             statCard(
-                title: "人民幣回購總額",
-                badge: "\(rmb?.count ?? 0) 筆",
-                value: BuybackFormatter.compactMoney(rmb?.totalAmount ?? 0, currency: "RMB"),
-                subtitle: "\(BuybackFormatter.formatInt(rmb?.totalShares ?? 0)) 股"
+                title: "人民幣及外幣明細",
+                badge: "\(nonHKD.reduce(0) { $0 + $1.count }) 筆",
+                value: rmb != nil ? BuybackFormatter.compactMoney(rmb!.totalAmount, currency: "RMB") : (nonHKD.first.map { BuybackFormatter.compactMoney($0.totalAmount, currency: $0.currency) } ?? "無外幣"),
+                subtitle: nonHKDStr
             )
             statCard(
                 title: "目標交易日紀錄",
@@ -424,28 +599,58 @@ struct TodayBuybackView: View {
             .pickerStyle(.segmented)
 
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass")
-                    .foregroundStyle(.secondary)
-                TextField("搜尋五位股號或中英文名稱", text: $vm.searchText)
-                    .textInputAutocapitalization(.never)
-                    .disableAutocorrection(true)
-                if !vm.searchText.isEmpty {
-                    Button {
-                        vm.searchText = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass")
+                        .foregroundStyle(.secondary)
+                    TextField("搜尋股號或繁簡中英文名稱", text: $vm.searchText)
+                        .textInputAutocapitalization(.never)
+                        .disableAutocorrection(true)
+                    if !vm.searchText.isEmpty {
+                        Button {
+                            vm.searchText = ""
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemGroupedBackground))
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+                Button {
+                    vm.viewAsTable.toggle()
+                } label: {
+                    Image(systemName: isTableActive ? "list.bullet.rectangle" : "tablecells")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(10)
+                        .background(Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(Color("AccentColor"))
+                        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(.plain)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 9)
-            .background(Color(.secondarySystemGroupedBackground))
-            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             HStack {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        Button {
+                            vm.watchlistOnly.toggle()
+                        } label: {
+                            HStack(spacing: 3) {
+                                Image(systemName: vm.watchlistOnly ? "star.fill" : "star")
+                                Text("自選")
+                            }
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(vm.watchlistOnly ? Color.orange : Color(.secondarySystemGroupedBackground))
+                            .foregroundColor(vm.watchlistOnly ? .white : .primary)
+                            .clipShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+
                         ForEach(vm.availableCurrencies, id: \.self) { curr in
                             let active = vm.selectedCurrency == curr
                             Button {
@@ -463,7 +668,7 @@ struct TodayBuybackView: View {
                     }
                 }
                 Spacer()
-                Text("\(vm.filteredRecords.count) 筆")
+                Text("\(displayedRecords.count) 筆")
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
@@ -475,17 +680,23 @@ struct TodayBuybackView: View {
             if vm.isLoading {
                 ProgressView("正在更新資料…")
                     .padding(.vertical, 24)
-            } else if vm.filteredRecords.isEmpty {
+            } else if displayedRecords.isEmpty {
                 Text("找不到符合條件的回購紀錄。")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .padding(.vertical, 32)
+            } else if isTableActive {
+                compactTable(records: displayedRecords)
             } else {
-                ForEach(vm.filteredRecords) { record in
+                ForEach(displayedRecords) { record in
+                    let isDelisted = proDB.financialsByCode[record.code]?.isDelisted ?? false
                     BuybackRowView(
                         record: record,
                         quote: vm.liveQuotes[record.code],
-                        buybackMcapRatio: vm.buybackMcapRatio(for: record)
+                        buybackMcapRatio: vm.buybackMcapRatio(for: record, fxMap: proDB.fxToHKD),
+                        isDelisted: isDelisted,
+                        isWatched: proDB.isWatched(record.code),
+                        onToggleWatch: { proDB.toggleWatchlist(record.code) }
                     )
                     .onTapGesture {
                         selectedRecord = record
@@ -493,6 +704,63 @@ struct TodayBuybackView: View {
                 }
             }
         }
+    }
+
+    private func compactTable(records: [BuybackRecord]) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("股份")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text("金額 / 區間")
+                    .frame(alignment: .trailing)
+            }
+            .font(.caption2.weight(.bold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .background(Color(.tertiarySystemGroupedBackground))
+
+            ForEach(records) { rec in
+                let lo = rec.lowPrice ?? rec.highPrice
+                let priceText: String = {
+                    guard let hi = rec.highPrice else { return "—" }
+                    let p = ProFormat.currencyCodePrefix(rec.currency)
+                    return lo == hi ? "\(p)\(BuybackFormatter.formatPrice(hi))" : "\(p)\(BuybackFormatter.formatPrice(lo))–\(BuybackFormatter.formatPrice(hi))"
+                }()
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 4) {
+                            Text(rec.code)
+                                .font(.caption2.weight(.bold).monospacedDigit())
+                                .foregroundColor(Color("AccentColor"))
+                            Text(rec.nameZh)
+                                .font(.caption.weight(.semibold))
+                                .lineLimit(1)
+                            if rec.isAShare {
+                                TagPill(text: "A股", color: .orange)
+                            }
+                        }
+                        Text("\(BuybackFormatter.formatInt(rec.shares)) 股 · 累計 \(BuybackFormatter.formatPct(rec.cumulativePct))")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(BuybackFormatter.compactMoney(rec.aggregatePrice, currency: rec.currency))
+                            .font(.caption.weight(.bold).monospacedDigit())
+                        Text(priceText)
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 9)
+                .background(Color(.secondarySystemGroupedBackground))
+                .onTapGesture { selectedRecord = rec }
+                Divider()
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private func errorCard(_ message: String) -> some View {

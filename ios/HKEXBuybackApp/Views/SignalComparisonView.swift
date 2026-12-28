@@ -8,6 +8,7 @@ struct SignalComparisonView: View {
     @State private var compareDate: String = ""
     @State private var selectedBucket: SignalBucket = .newlyInitiated
     @State private var searchText: String = ""
+    @State private var watchlistOnly: Bool = false
     @State private var selectedCode: CodeSheetItem?
     @State private var showingPaywall = false
 
@@ -27,14 +28,14 @@ struct SignalComparisonView: View {
 
     private var filteredEntries: [SignalEntry] {
         let list = snapshot.items(for: selectedBucket)
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !q.isEmpty else { return list }
-        let stripped = q.drop(while: { $0 == "0" })
         return list.filter { e in
-            e.code.contains(q)
-                || (!stripped.isEmpty && e.code.drop(while: { $0 == "0" }).contains(stripped))
-                || e.nameZh.lowercased().contains(q)
-                || e.companyEn.lowercased().contains(q)
+            if watchlistOnly && !proDB.isWatched(e.code) { return false }
+            return ProSearchNormalizer.matches(
+                query: searchText,
+                code: e.code,
+                nameZh: e.nameZh,
+                companyEn: e.companyEn
+            )
         }
     }
 
@@ -148,16 +149,24 @@ struct SignalComparisonView: View {
     private var dateSelectorCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("雙交易日對比")
+                Text(snapshot.isCustomComparison ? "自選雙交易日對比（A vs B）" : "雙交易日對比")
                     .font(.caption.weight(.bold))
                     .foregroundStyle(.secondary)
                 Spacer()
-                if !targetDate.isEmpty,
+                if subscription.isProUnlocked,
+                   !targetDate.isEmpty,
                    let idx = proDB.allTradingDates.firstIndex(of: targetDate), idx > 0 {
                     Button("設為上一交易日") {
                         compareDate = proDB.allTradingDates[idx - 1]
                     }
                     .font(.caption2.weight(.semibold))
+                } else if !subscription.isProUnlocked {
+                    Button {
+                        showingPaywall = true
+                    } label: {
+                        Label("Pro 自選日期", systemImage: "lock.fill")
+                            .font(.caption2.weight(.semibold))
+                    }
                 }
             }
 
@@ -218,7 +227,7 @@ struct SignalComparisonView: View {
                         selectedBucket = bucket
                     } label: {
                         HStack(spacing: 5) {
-                            Text(bucket.titleZh)
+                            Text(bucket.titleZh(isCustom: snapshot.isCustomComparison))
                                 .font(.caption.weight(.semibold))
                             Text("\(count)")
                                 .font(.caption2.weight(.bold).monospacedDigit())
@@ -241,26 +250,45 @@ struct SignalComparisonView: View {
 
     private var searchBar: some View {
         HStack(spacing: 8) {
-            Image(systemName: "magnifyingglass")
-                .foregroundStyle(.secondary)
-            TextField("搜尋股號／繁中／英文", text: $searchText)
-                .textInputAutocapitalization(.never)
-                .disableAutocorrection(true)
-            if !searchText.isEmpty {
-                Button { searchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.secondary)
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("搜尋股號／繁簡中文／英文", text: $searchText)
+                    .textInputAutocapitalization(.never)
+                    .disableAutocorrection(true)
+                if !searchText.isEmpty {
+                    Button { searchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(Color(.secondarySystemGroupedBackground))
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+
+            Button {
+                watchlistOnly.toggle()
+            } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: watchlistOnly ? "star.fill" : "star")
+                    Text("自選")
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 11)
+                .padding(.vertical, 9)
+                .background(watchlistOnly ? Color.orange : Color(.secondarySystemGroupedBackground))
+                .foregroundColor(watchlistOnly ? .white : .primary)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            }
+            .buttonStyle(.plain)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
-        .background(Color(.secondarySystemGroupedBackground))
-        .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
     }
 
     private func signalCard(_ entry: SignalEntry) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let watched = proDB.isWatched(entry.code)
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
@@ -274,9 +302,20 @@ struct SignalComparisonView: View {
                         Text(entry.nameZh)
                             .font(.subheadline.weight(.bold))
                             .lineLimit(1)
+                        Button {
+                            proDB.toggleWatchlist(entry.code)
+                        } label: {
+                            Image(systemName: watched ? "star.fill" : "star")
+                                .font(.caption)
+                                .foregroundColor(watched ? .orange : .secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
 
                     HStack(spacing: 5) {
+                        if entry.isAOnly {
+                            TagPill(text: "A股", color: .orange)
+                        }
                         if entry.streak >= 2 {
                             TagPill(text: "連買 \(entry.streak) 日", color: .blue)
                         }
@@ -324,7 +363,7 @@ struct SignalComparisonView: View {
                         .foregroundStyle(.secondary)
                 }
                 if let vwap = entry.vwap {
-                    Text("均價 \(BuybackFormatter.formatPrice(vwap)) 港元")
+                    Text("均價 \(ProFormat.priceWithCode(vwap, currency: entry.curr))")
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }

@@ -107,6 +107,19 @@ img, svg {
   border: 0;
 }
 
+[hidden]:not([hidden="until-found"]) {
+  display: none !important;
+}
+
+input[type="search"]::-webkit-search-cancel-button,
+input[type="search"]::-webkit-search-decoration,
+input[type="search"]::-webkit-search-results-button,
+input[type="search"]::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 :where(button, select, input:not([type="checkbox"], [type="radio"], [type="range"])) {
   font-family: inherit;
   min-block-size: var(--target-size);
@@ -348,10 +361,14 @@ summary:focus-visible,
 /* Horizontal Scrollers */
 .scroller-x {
   display: flex;
+  justify-content: flex-start;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   scroll-snap-type: inline proximity;
+  max-width: 100%;
+  min-inline-size: 0;
+  padding-inline: 2px;
 }
 
 .scroller-x::-webkit-scrollbar {
@@ -707,11 +724,21 @@ summary:focus-visible,
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
+  min-inline-size: 0;
+}
+
+.chip-row > .chip-group {
+  flex: 1 1 auto;
+  min-inline-size: 0;
 }
 
 .chip-group {
+  display: flex;
+  justify-content: flex-start;
   gap: 6px;
   padding-bottom: 2px;
+  max-width: 100%;
+  min-inline-size: 0;
 }
 
 .chip {
@@ -1860,9 +1887,10 @@ input[type="range"] {
 
 .toast {
   position: fixed;
-  top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 10px);
+  top: auto;
+  bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px);
   left: 50%;
-  transform: translateX(-50%) translateY(-10px);
+  transform: translateX(-50%) translateY(10px);
   z-index: 90;
   background: var(--navy-solid);
   color: #ffffff;
@@ -1883,8 +1911,248 @@ input[type="range"] {
   transform: translateX(-50%) translateY(0);
 }
 
+/* ==================== v7 VIEW MODE, WATCHLIST, PULSE & GAUGE ==================== */
+.records-area.force-table .card-list {
+  display: none !important;
+}
+.records-area.force-table .desktop-table-wrap {
+  display: block !important;
+}
+.records-area.force-cards .card-list {
+  display: flex !important;
+}
+.records-area.force-cards .desktop-table-wrap {
+  display: none !important;
+}
+
+.view-mode-toggle {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: var(--surface-subtle);
+  flex-shrink: 0;
+}
+
+.view-mode-toggle button {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  padding: 4px 8px;
+  min-block-size: 30px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.view-mode-toggle button.active {
+  background: var(--navy-solid);
+  color: #ffffff;
+}
+
+.toolbar-inline-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.watch-star-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 4px;
+  min-inline-size: 28px;
+  min-block-size: 28px;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.watch-star-btn.active {
+  color: var(--brass);
+}
+
+.watch-star-btn:hover {
+  background: var(--surface-subtle);
+}
+
+.watch-star-btn.header-star {
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 700;
+  gap: 4px;
+  border-radius: var(--radius-sm);
+}
+
+.watch-star-btn.header-star.active {
+  background: var(--brass-soft);
+  border-color: var(--brass);
+  color: var(--brass);
+}
+
+.watchlist-radar-bar {
+  background: var(--brass-soft);
+  border: 1px solid rgba(180, 131, 39, 0.35);
+  border-radius: var(--radius-md);
+  padding: 8px 11px;
+  font-size: 12.5px;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.watchlist-radar-bar strong {
+  color: var(--brass);
+}
+
+.pulse-details summary {
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--text);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-block-size: 30px;
+}
+
+.pulse-details summary::after {
+  content: "展開";
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--navy);
+}
+
+.pulse-details[open] summary::after {
+  content: "收合";
+}
+
+.pulse-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pulse-years-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.pulse-year-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 7px 8px;
+}
+
+.pulse-year-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.pulse-year-val {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.pulse-year-sub {
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.pulse-kings-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+
+.mandate-gauge-wrap {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.mandate-gauge-track {
+  flex: 1 1 auto;
+  height: 6px;
+  background: var(--surface-subtle);
+  border-radius: 99px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+}
+
+.mandate-gauge-fill {
+  height: 100%;
+  background: var(--navy);
+  border-radius: 99px;
+}
+
+.mandate-gauge-fill.warn {
+  background: var(--warn);
+}
+
+.mandate-gauge-fill.danger {
+  background: var(--neg);
+}
+
+.mandate-gauge-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.reit-neutral-card {
+  background: var(--surface-subtle);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 14px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  line-height: 1.55;
+}
+
+.reit-neutral-card strong {
+  display: block;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+
+.sheet-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* ==================== DESKTOP >= 900px ==================== */
 @media (min-width: 900px) {
+  .toast {
+    bottom: 24px;
+  }
+
   .app-shell {
     padding-bottom: 32px;
   }

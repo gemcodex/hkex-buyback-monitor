@@ -134,6 +134,84 @@ def _is_a_share_sec(sec_type: str) -> bool:
     return "A SHARE" in s or s == "A SHARES"
 
 
+DELISTED_NAME_OVERRIDES_ZH: Dict[str, str] = {
+    "00011": "恒生銀行",
+    "09666": "金科服務",
+    "06837": "海通證券",
+    "09997": "康基醫療",
+    "00489": "東風集團股份",
+    "03326": "保發集團",
+    "02148": "VESYNC",
+    "09956": "安能物流",
+}
+
+_SIMP_TO_TRAD_PAIRS: Dict[str, str] = {
+    "银": "銀", "证": "證", "务": "務", "医": "醫", "疗": "療", "东": "東",
+    "风": "風", "团": "團", "发": "發", "业": "業", "药": "藥", "产": "產",
+    "动": "動", "华": "華", "国": "國", "际": "際", "电": "電", "车": "車",
+    "联": "聯", "创": "創", "软": "軟", "网": "網", "广": "廣", "兴": "興",
+    "龙": "龍", "达": "達", "优": "優", "储": "儲", "邮": "郵", "铁": "鐵",
+    "设": "設", "运": "運", "输": "輸", "贸": "貿", "资": "資", "钢": "鋼",
+    "铜": "銅", "铝": "鋁", "气": "氣", "纸": "紙", "纤": "纖", "饮": "飲",
+    "环": "環", "卫": "衛", "洁": "潔", "脑": "腦", "机": "機", "线": "線",
+    "缆": "纜", "镜": "鏡", "灯": "燈", "乐": "樂", "顺": "順", "庆": "慶",
+    "阳": "陽", "苏": "蘇", "鲁": "魯", "沪": "滬", "陕": "陝", "汉": "漢",
+    "厦": "廈", "岛": "島", "湾": "灣", "蓝": "藍", "绿": "綠", "红": "紅",
+    "黄": "黃", "锦": "錦", "宝": "寶", "凤": "鳳", "鹏": "鵬", "飞": "飛",
+    "马": "馬", "迈": "邁", "凯": "凱", "莱": "萊", "诺": "諾", "赛": "賽",
+    "亚": "亞", "欧": "歐", "爱": "愛", "伟": "偉", "锋": "鋒", "锐": "銳",
+    "骏": "駿", "驰": "馳", "鸿": "鴻", "诚": "誠", "义": "義", "礼": "禮",
+    "灵": "靈", "梦": "夢", "泽": "澤", "涛": "濤", "润": "潤", "滨": "濱",
+    "济": "濟", "赣": "贛", "齐": "齊", "丽": "麗", "荣": "榮", "誉": "譽",
+    "满": "滿", "跃": "躍", "领": "領", "稳": "穩", "众": "眾", "畅": "暢",
+    "观": "觀", "听": "聽", "读": "讀", "写": "寫", "账": "賬", "财": "財",
+    "经": "經", "销": "銷", "钻": "鑽", "采": "採", "选": "選", "营": "營",
+    "维": "維", "护": "護", "构": "構", "筑": "築", "桥": "橋", "仓": "倉",
+    "库": "庫", "视": "視", "频": "頻", "声": "聲", "响": "響", "游": "遊",
+    "饭": "飯", "馆": "館", "养": "養", "儿": "兒", "学": "學", "师": "師",
+    "范": "範", "实": "實", "验": "驗", "测": "測", "试": "試", "审": "審",
+    "计": "計", "顾": "顧", "问": "問", "评": "評", "咨": "諮", "询": "詢",
+    "装": "裝", "饰": "飾", "胶": "膠", "农": "農", "渔": "漁", "粮": "糧",
+    "鱼": "魚", "贝": "貝", "壳": "殼", "场": "場", "厂": "廠", "关": "關",
+    "门": "門", "户": "戶", "书": "書", "画": "畫", "简": "簡", "册": "冊",
+    "录": "錄", "传": "傳", "记": "記", "节": "節", "语": "語", "话": "話",
+    "云": "雲", "热": "熱", "温": "溫", "长": "長", "宽": "寬", "轻": "輕",
+    "旧": "舊", "内": "內", "边": "邊", "间": "間", "圆": "圓", "结": "結",
+    "归": "歸", "属": "屬", "损": "損", "税": "稅", "费": "費", "债": "債",
+    "权": "權", "现": "現", "贷": "貸", "还": "還", "赚": "賺", "亏": "虧",
+    "涨": "漲", "减": "減", "买": "買", "卖": "賣", "购": "購", "订": "訂",
+    "单": "單", "货": "貨", "价": "價", "数": "數", "总": "總", "独": "獨",
+    "协": "協", "竞": "競", "争": "爭", "胜": "勝", "负": "負", "强": "強",
+    "开": "開", "启": "啟", "闭": "閉", "对": "對", "净": "淨", "变": "變",
+    "划": "劃", "决": "決", "执": "執", "继": "繼", "续": "續", "终": "終",
+    "准": "準", "与": "與", "报": "報", "处": "處", "议": "議", "办": "辦",
+    "术": "術", "导": "導", "队": "隊", "员": "員", "应": "應", "头": "頭",
+    "标": "標", "筹": "籌", "亿": "億", "万": "萬", "两": "兩", "个": "個",
+    "体": "體", "无": "無", "极": "極", "为": "為", "这": "這", "么": "麼",
+    "双": "雙", "陆": "陸", "递": "遞", "娱": "娛", "戏": "戲", "训": "訓",
+    "纺": "紡", "织": "織", "饲": "飼", "仪": "儀", "络": "絡", "据": "據",
+    "赁": "賃", "综": "綜", "弃": "棄", "携": "攜", "捞": "撈", "仑": "崙",
+    "钼": "鉬", "兖": "兗", "远": "遠", "丰": "豐", "迹": "跡", "制": "製",
+    "杰": "傑", "腾": "騰", "讯": "訊", "汇": "匯", "宁": "寧", "矿": "礦",
+}
+_SIMP_TO_TRAD_TABLE = str.maketrans(_SIMP_TO_TRAD_PAIRS)
+
+
+def to_hk_traditional(text: str) -> str:
+    """Convert common Simplified Chinese characters to HK Traditional Chinese without altering official names."""
+    if not text:
+        return ""
+    return text.translate(_SIMP_TO_TRAD_TABLE)
+
+
+def _norm_low_price(high_price: Optional[float], low_price: Optional[float]) -> Optional[float]:
+    if low_price is not None:
+        return low_price
+    if high_price is not None:
+        return high_price
+    return None
+
+
 def _is_valid_zh_name(name_zh: str, company_en: str) -> bool:
     if not name_zh:
         return False
@@ -216,6 +294,9 @@ def merge_and_dedup_records(
         company_en = str(raw.get("company_en") or "").strip()
         name_zh = str(raw.get("name_zh") or company_en).strip()
         curr = normalize_currency(str(raw.get("currency") or "HKD"))
+        high_p = float(raw["high_price"]) if raw.get("high_price") is not None else None
+        low_p = float(raw["low_price"]) if raw.get("low_price") is not None else None
+        low_p = _norm_low_price(high_p, low_p)
 
         norm: Dict[str, Any] = {
             "trading_date": tdate,
@@ -226,8 +307,8 @@ def merge_and_dedup_records(
             "name_matched": bool(raw.get("name_matched", _is_valid_zh_name(name_zh, company_en))),
             "sec_type": sec_type,
             "shares": int(raw["shares"]) if raw.get("shares") is not None else None,
-            "high_price": float(raw["high_price"]) if raw.get("high_price") is not None else None,
-            "low_price": float(raw["low_price"]) if raw.get("low_price") is not None else None,
+            "high_price": high_p,
+            "low_price": low_p,
             "aggregate_price": float(raw["aggregate_price"]) if raw.get("aggregate_price") is not None else None,
             "currency": curr,
             "method": method,
@@ -294,6 +375,13 @@ def merge_and_dedup_records(
             # Distinct same-day tranches on identical publish_date with no Note marker: keep all
             merged.extend(grp)
 
+    for rec in merged:
+        if rec.get("low_price") is None and rec.get("high_price") is not None:
+            rec["low_price"] = rec["high_price"]
+        if rec["code"] in DELISTED_NAME_OVERRIDES_ZH:
+            rec["name_zh"] = DELISTED_NAME_OVERRIDES_ZH[rec["code"]]
+            rec["name_matched"] = True
+
     merged.sort(
         key=lambda r: (
             r["trading_date"],
@@ -311,15 +399,20 @@ def apply_stock_names(
     records: List[Dict[str, Any]],
     stock_names_zh: Dict[str, str],
 ) -> None:
-    """In-place upgrade of Traditional Chinese names using authoritative mapping."""
+    """In-place upgrade of Traditional Chinese names using authoritative mapping and delisted overrides."""
     for r in records:
         code = r["code"]
+        if code in DELISTED_NAME_OVERRIDES_ZH:
+            r["name_zh"] = DELISTED_NAME_OVERRIDES_ZH[code]
+            r["name_matched"] = True
+            continue
         zh = stock_names_zh.get(code)
         if zh and zh.strip():
             r["name_zh"] = zh.strip()
             r["name_matched"] = True
         elif not r.get("name_matched"):
             if _is_valid_zh_name(r.get("name_zh", ""), r.get("company_en", "")):
+                r["name_zh"] = to_hk_traditional(r["name_zh"])
                 r["name_matched"] = True
             else:
                 r["name_zh"] = r.get("company_en") or code
@@ -385,7 +478,7 @@ def build_year_shard(year: int, records: Sequence[Dict[str, Any]]) -> Dict[str, 
                 code,
                 r["shares"],
                 _round_price(r["high_price"]),
-                _round_price(r["low_price"]),
+                _round_price(_norm_low_price(r["high_price"], r["low_price"])),
                 _round_amount(r["aggregate_price"]),
                 ci,
                 mi,
@@ -585,12 +678,34 @@ def _detect_qa_outlier(r: Dict[str, Any]) -> Optional[Dict[str, Any]]:
     }
 
 
+def _effective_native_amount(r: Dict[str, Any]) -> Tuple[float, bool]:
+    """Return (effective_native_amount, is_qa_outlier) with REIT/blank-amount fallback using shares * mid price."""
+    out_info = _detect_qa_outlier(r)
+    if out_info is not None:
+        return float(out_info["eff_amount"]), True
+    agg = r.get("aggregate_price")
+    if agg is not None and float(agg) > 0:
+        return float(agg), False
+    sh = int(r.get("shares") or 0)
+    hp = r.get("high_price")
+    lp = r.get("low_price")
+    hp_f = float(hp) if hp is not None and float(hp) > 0 else None
+    lp_f = float(lp) if lp is not None and float(lp) > 0 else hp_f
+    if sh > 0 and hp_f is not None:
+        mid = (hp_f + (lp_f or hp_f)) / 2.0
+        if mid > 0:
+            return round(sh * mid, 2), False
+    return 0.0, False
+
+
 def build_companies_summary(
     records: Sequence[Dict[str, Any]],
     all_trading_dates: Sequence[str],
     fx_to_hkd: Dict[str, float],
     latest_publish_date: str = "",
     hk_trading_dates: Optional[Sequence[str]] = None,
+    stock_ids: Optional[Dict[str, int]] = None,
+    live_prices_hkd: Optional[Dict[str, float]] = None,
 ) -> Dict[str, Any]:
     """Build per-company rolling metrics across 2024-present using HK trading-date calendars for streaks/windows."""
     cal_dates = list(hk_trading_dates) if hk_trading_dates else list(all_trading_dates)
@@ -616,9 +731,12 @@ def build_companies_summary(
     cutoff_5d = cal_dates[-5] if len(cal_dates) >= 5 else cal_dates[0]
     set_60d = set(cal_dates[-60:])
     set_20d = set(cal_dates[-20:])
+    set_5d = set(cal_dates[-5:])
 
     years_present = sorted({int(d[:4]) for d in all_trading_dates}) if all_trading_dates else sorted({int(d[:4]) for d in cal_dates})
     latest_year = years_present[-1]
+    sid_map = stock_ids or {}
+    px_map = live_prices_hkd or {}
 
     by_code: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for r in records:
@@ -627,7 +745,7 @@ def build_companies_summary(
     companies_out: List[Dict[str, Any]] = []
     for code, rows in by_code.items():
         rows_sorted = sorted(rows, key=lambda x: (x["trading_date"], x["publish_date"], x["sec_type"]))
-        # Name resolution: latest valid zh name wins
+        # Name resolution: delisted override > latest valid zh name
         company_en = ""
         name_zh = ""
         for r in rows_sorted:
@@ -635,7 +753,9 @@ def build_companies_summary(
                 company_en = r["company_en"]
             if _is_valid_zh_name(r.get("name_zh", ""), r.get("company_en", "")):
                 name_zh = r["name_zh"]
-        if not name_zh:
+        if code in DELISTED_NAME_OVERRIDES_ZH:
+            name_zh = DELISTED_NAME_OVERRIDES_ZH[code]
+        elif not name_zh:
             name_zh = company_en or code
 
         all_dates_set = {r["trading_date"] for r in rows_sorted}
@@ -655,27 +775,26 @@ def build_companies_summary(
         shares_treasury = 0
         last_amt_hkd = 0.0
 
-        non_a_rows = [r for r in rows_sorted if not _is_a_share_sec(r.get("sec_type", ""))]
-        price_basis_rows = non_a_rows if non_a_rows else rows_sorted
-        has_a_shares = len(non_a_rows) < len(rows_sorted)
+        hk_rows = [r for r in rows_sorted if not _is_a_share_sec(r.get("sec_type", ""))]
+        a_rows = [r for r in rows_sorted if _is_a_share_sec(r.get("sec_type", ""))]
+        has_a_shares = len(a_rows) > 0
+        if hk_rows and not a_rows:
+            market_scope = "HK_ONLY"
+        elif a_rows and not hk_rows:
+            market_scope = "A_ONLY"
+        else:
+            market_scope = "AH_BOTH"
+        price_basis_rows = hk_rows if hk_rows else rows_sorted
 
-        vwap_all_pairs: List[Tuple[float, int]] = []
-        vwap_2026_pairs: List[Tuple[float, int]] = []
-        vwap_latest_yr_pairs: List[Tuple[float, int]] = []
-        vwap_60d_pairs: List[Tuple[float, int]] = []
         qa_outlier_rows = 0
-
         for r in rows_sorted:
             td = r["trading_date"]
             yr = int(td[:4])
             days_by_year[yr].add(td)
             fx = fx_rate(r["currency"], fx_to_hkd)
-            out_info = _detect_qa_outlier(r)
-            if out_info is not None:
+            eff_nat, is_out = _effective_native_amount(r)
+            if is_out:
                 qa_outlier_rows += 1
-                eff_nat = float(out_info["eff_amount"])
-            else:
-                eff_nat = float(r["aggregate_price"] or 0.0)
             amt = eff_nat * fx
             sh = int(r["shares"] or 0)
             amt_by_year_hkd[yr] += amt
@@ -695,7 +814,98 @@ def build_companies_summary(
             shares_cancel += c_sh
             shares_treasury += t_sh
 
-        # Price/VWAP stats use non-A-share rows when available, excluding QA outlier rows
+        # Strictly HK-share metrics (zero / None when A_ONLY)
+        hk_dates_set: set[str] = set()
+        hk_days_by_year: Dict[int, set[str]] = defaultdict(set)
+        hk_amt_by_year_hkd: Dict[int, float] = defaultdict(float)
+        hk_amt_all_hkd = 0.0
+        hk_amt_ttm_hkd = 0.0
+        hk_amt_60d_hkd = 0.0
+        hk_amt_20d_hkd = 0.0
+        hk_amt_5d_hkd = 0.0
+
+        hk_vwap_all_pairs: List[Tuple[float, int]] = []
+        hk_vwap_2026_pairs: List[Tuple[float, int]] = []
+        hk_vwap_2025_pairs: List[Tuple[float, int]] = []
+        hk_vwap_2024_pairs: List[Tuple[float, int]] = []
+        hk_vwap_latest_yr_pairs: List[Tuple[float, int]] = []
+        hk_vwap_60d_pairs: List[Tuple[float, int]] = []
+        hk_day_prices: Dict[str, List[Tuple[float, int]]] = defaultdict(list)
+
+        for r in hk_rows:
+            td = r["trading_date"]
+            yr = int(td[:4])
+            hk_dates_set.add(td)
+            hk_days_by_year[yr].add(td)
+            fx = fx_rate(r["currency"], fx_to_hkd)
+            eff_nat, is_out = _effective_native_amount(r)
+            amt = eff_nat * fx
+            sh = int(r["shares"] or 0)
+            hk_amt_by_year_hkd[yr] += amt
+            hk_amt_all_hkd += amt
+            if td >= ttm_cutoff:
+                hk_amt_ttm_hkd += amt
+            if td >= cutoff_60d:
+                hk_amt_60d_hkd += amt
+            if td >= cutoff_20d:
+                hk_amt_20d_hkd += amt
+            if td >= cutoff_5d:
+                hk_amt_5d_hkd += amt
+            if (not is_out) and amt > 0 and sh > 0:
+                hk_vwap_all_pairs.append((amt, sh))
+                hk_day_prices[td].append((amt, sh))
+                if td.startswith("2026-"):
+                    hk_vwap_2026_pairs.append((amt, sh))
+                elif td.startswith("2025-"):
+                    hk_vwap_2025_pairs.append((amt, sh))
+                elif td.startswith("2024-"):
+                    hk_vwap_2024_pairs.append((amt, sh))
+                if td.startswith(f"{latest_year}-"):
+                    hk_vwap_latest_yr_pairs.append((amt, sh))
+                if td >= cutoff_60d:
+                    hk_vwap_60d_pairs.append((amt, sh))
+
+        hk_vwap_all = _weighted_vwap(hk_vwap_all_pairs)
+        hk_vwap_2026 = _weighted_vwap(hk_vwap_2026_pairs)
+        hk_vwap_2025 = _weighted_vwap(hk_vwap_2025_pairs)
+        hk_vwap_2024 = _weighted_vwap(hk_vwap_2024_pairs)
+        hk_vwap_60d = _weighted_vwap(hk_vwap_60d_pairs)
+        hk_vwap_latest = _weighted_vwap(hk_vwap_latest_yr_pairs)
+
+        # A-share native RMB VWAP (for A_ONLY or AH_BOTH reference)
+        a_vwap_rmb_pairs: List[Tuple[float, int]] = []
+        for r in a_rows:
+            eff_nat, is_out = _effective_native_amount(r)
+            sh = int(r["shares"] or 0)
+            if (not is_out) and eff_nat > 0 and sh > 0:
+                r_curr = normalize_currency(r.get("currency") or "RMB")
+                rmb_val = eff_nat if r_curr == "RMB" else (eff_nat * fx_rate(r_curr, fx_to_hkd) / fx_rate("RMB", fx_to_hkd))
+                a_vwap_rmb_pairs.append((rmb_val, sh))
+        a_vwap_rmb = _weighted_vwap(a_vwap_rmb_pairs)
+
+        # Detect split / consolidation / extreme price-break discontinuity on HK share series
+        has_price_break = False
+        sorted_hk_px: List[float] = []
+        for td in sorted(hk_day_prices.keys()):
+            d_px = _weighted_vwap(hk_day_prices[td])
+            if d_px is not None and d_px > 0:
+                sorted_hk_px.append(d_px)
+        if len(sorted_hk_px) >= 2:
+            for i in range(1, len(sorted_hk_px)):
+                p_prev, p_cur = sorted_hk_px[i - 1], sorted_hk_px[i]
+                if max(p_prev, p_cur) / min(p_prev, p_cur) > 3.2:
+                    has_price_break = True
+                    break
+            if not has_price_break and max(sorted_hk_px) / min(sorted_hk_px) > 6.0:
+                has_price_break = True
+        live_px = px_map.get(code)
+        ref_hk_vwap = hk_vwap_2026 or hk_vwap_all
+        if not has_price_break and live_px and live_px > 0 and ref_hk_vwap and ref_hk_vwap > 0:
+            ratio = max(live_px, ref_hk_vwap) / min(live_px, ref_hk_vwap)
+            if ratio > 3.2:
+                has_price_break = True
+
+        # Price/range stats use non-A-share rows when available, excluding QA outlier rows
         latest_price_row = price_basis_rows[-1]
         last_curr = latest_price_row["currency"] or "HKD"
         same_curr_rows = [r for r in price_basis_rows if (r["currency"] or "HKD") == last_curr]
@@ -726,22 +936,6 @@ def build_companies_summary(
                 latest_cum_pct = round(cp, 6)
                 break
 
-        for r in price_basis_rows:
-            if _detect_qa_outlier(r) is not None:
-                continue
-            td = r["trading_date"]
-            fx = fx_rate(r["currency"], fx_to_hkd)
-            amt = float(r["aggregate_price"] or 0.0) * fx
-            sh = int(r["shares"] or 0)
-            if amt > 0 and sh > 0:
-                vwap_all_pairs.append((amt, sh))
-                if td.startswith("2026-"):
-                    vwap_2026_pairs.append((amt, sh))
-                if td.startswith(f"{latest_year}-"):
-                    vwap_latest_yr_pairs.append((amt, sh))
-                if td >= cutoff_60d:
-                    vwap_60d_pairs.append((amt, sh))
-
         denom_ct = shares_cancel + shares_treasury
         cancel_ratio = round(shares_cancel / denom_ct, 4) if denom_ct > 0 else None
 
@@ -770,6 +964,7 @@ def build_companies_summary(
             "days_2026": len(days_by_year.get(2026, set())),
             "days_60d": len(all_dates_set & set_60d),
             "days_20d": len(all_dates_set & set_20d),
+            "days_5d": len(all_dates_set & set_5d),
             "amount_all_hkd": round(amt_all_hkd, 2),
             "amount_2024_hkd": round(amt_by_year_hkd.get(2024, 0.0), 2),
             "amount_2025_hkd": round(amt_by_year_hkd.get(2025, 0.0), 2),
@@ -782,9 +977,36 @@ def build_companies_summary(
             "shares_cancel": shares_cancel,
             "shares_treasury": shares_treasury,
             "cancel_ratio": cancel_ratio,
-            "vwap_all_hkd": _weighted_vwap(vwap_all_pairs),
-            "vwap_2026_hkd": _weighted_vwap(vwap_2026_pairs),
-            "vwap_60d_hkd": _weighted_vwap(vwap_60d_pairs),
+            # Legacy VWAP fields strictly track HK-share rows (None for A_ONLY / zero-buyback year)
+            "vwap_all_hkd": hk_vwap_all,
+            "vwap_2026_hkd": hk_vwap_2026,
+            "vwap_2025_hkd": hk_vwap_2025,
+            "vwap_2024_hkd": hk_vwap_2024,
+            "vwap_60d_hkd": hk_vwap_60d,
+            # Explicit HK-only breakdown
+            "market_scope": market_scope,
+            "hk_days_all": len(hk_dates_set),
+            "hk_days_2024": len(hk_days_by_year.get(2024, set())),
+            "hk_days_2025": len(hk_days_by_year.get(2025, set())),
+            "hk_days_2026": len(hk_days_by_year.get(2026, set())),
+            "hk_days_60d": len(hk_dates_set & set_60d),
+            "hk_days_20d": len(hk_dates_set & set_20d),
+            "hk_days_5d": len(hk_dates_set & set_5d),
+            "hk_amount_all_hkd": round(hk_amt_all_hkd, 2),
+            "hk_amount_2024_hkd": round(hk_amt_by_year_hkd.get(2024, 0.0), 2),
+            "hk_amount_2025_hkd": round(hk_amt_by_year_hkd.get(2025, 0.0), 2),
+            "hk_amount_2026_hkd": round(hk_amt_by_year_hkd.get(2026, 0.0), 2),
+            "hk_amount_ttm_hkd": round(hk_amt_ttm_hkd, 2),
+            "hk_amount_60d_hkd": round(hk_amt_60d_hkd, 2),
+            "hk_amount_20d_hkd": round(hk_amt_20d_hkd, 2),
+            "hk_amount_5d_hkd": round(hk_amt_5d_hkd, 2),
+            "hk_vwap_all_hkd": hk_vwap_all,
+            "hk_vwap_2026_hkd": hk_vwap_2026,
+            "hk_vwap_2025_hkd": hk_vwap_2025,
+            "hk_vwap_2024_hkd": hk_vwap_2024,
+            "hk_vwap_60d_hkd": hk_vwap_60d,
+            "a_vwap_rmb": a_vwap_rmb,
+            "has_price_break": has_price_break,
             "high_all": high_all,
             "low_all": low_all,
             "last_price_high": last_price_high,
@@ -796,14 +1018,19 @@ def build_companies_summary(
             "days_since_last": days_since_last,
             "has_a_shares": has_a_shares,
             "qa_outlier_rows": qa_outlier_rows,
+            "hkex_stock_id": sid_map.get(code),
+            "is_active_hkex": (code in sid_map) if sid_map else True,
         }
         # Future-proof 2027+ dynamic year keys
         for yr in years_present:
             if yr > 2026:
                 item[f"days_{yr}"] = len(days_by_year.get(yr, set()))
                 item[f"amount_{yr}_hkd"] = round(amt_by_year_hkd.get(yr, 0.0), 2)
+                item[f"hk_days_{yr}"] = len(hk_days_by_year.get(yr, set()))
+                item[f"hk_amount_{yr}_hkd"] = round(hk_amt_by_year_hkd.get(yr, 0.0), 2)
         if latest_year > 2026:
-            item[f"vwap_{latest_year}_hkd"] = _weighted_vwap(vwap_latest_yr_pairs)
+            item[f"vwap_{latest_year}_hkd"] = hk_vwap_latest
+            item[f"hk_vwap_{latest_year}_hkd"] = hk_vwap_latest
         companies_out.append(item)
 
     companies_out.sort(key=lambda c: (-c["amount_ttm_hkd"], -c["amount_all_hkd"], c["code"]))
@@ -825,13 +1052,13 @@ def _aggregate_day_code(rows: Sequence[Dict[str, Any]], fx_to_hkd: Dict[str, flo
     """Aggregate one company's rows on a single trading date (using effective amount for QA outliers)."""
     non_a = [r for r in rows if not _is_a_share_sec(r.get("sec_type", ""))]
     basis = non_a if non_a else list(rows)
+    is_a_only = len(non_a) == 0
 
     amt_hkd = 0.0
     shares = 0
     for r in rows:
         fx = fx_rate(r["currency"], fx_to_hkd)
-        out_info = _detect_qa_outlier(r)
-        eff_nat = float(out_info["eff_amount"]) if out_info is not None else float(r["aggregate_price"] or 0.0)
+        eff_nat, _ = _effective_native_amount(r)
         amt_hkd += eff_nat * fx
         shares += int(r["shares"] or 0)
 
@@ -844,22 +1071,22 @@ def _aggregate_day_code(rows: Sequence[Dict[str, Any]], fx_to_hkd: Dict[str, flo
     curr = normalize_currency(basis[-1].get("currency") or "HKD")
 
     for r in basis:
-        out_info = _detect_qa_outlier(r)
+        eff_nat, is_out = _effective_native_amount(r)
         r_curr = normalize_currency(r.get("currency") or "HKD")
         fx = fx_rate(r_curr, fx_to_hkd)
-        a_nat = float(r["aggregate_price"] or 0.0)
         sh = int(r["shares"] or 0)
-        if out_info is None:
-            if a_nat > 0 and sh > 0:
-                basis_amt_hkd += a_nat * fx
+        if not is_out:
+            if eff_nat > 0 and sh > 0:
+                basis_amt_hkd += eff_nat * fx
                 basis_shares += sh
                 if r_curr == curr:
-                    basis_amt_native += a_nat
+                    basis_amt_native += eff_nat
             if r_curr == curr:
                 if r.get("high_price") is not None:
                     highs.append(float(r["high_price"]))
-                if r.get("low_price") is not None:
-                    lows.append(float(r["low_price"]))
+                lp = _norm_low_price(r.get("high_price"), r.get("low_price"))
+                if lp is not None:
+                    lows.append(float(lp))
         cp = _valid_cum_pct(r.get("cumulative_pct"))
         if cp is not None:
             cum_pct = cp
@@ -877,6 +1104,7 @@ def _aggregate_day_code(rows: Sequence[Dict[str, Any]], fx_to_hkd: Dict[str, flo
         "high": high_p,
         "low": low_p,
         "curr": curr,
+        "is_a_only": is_a_only,
         "cum_pct": round(cum_pct, 6) if cum_pct is not None else None,
     }
 
@@ -992,9 +1220,11 @@ def build_daily_changes(
                             "amount_hkd": agg_t["amount_hkd"],
                             "shares": agg_t["shares"],
                             "vwap": agg_t["vwap"],
+                            "vwap_hkd": agg_t["vwap_hkd"],
                             "high": agg_t["high"],
                             "low": agg_t["low"],
                             "curr": agg_t["curr"],
+                            "is_a_only": agg_t["is_a_only"],
                             "cum_pct": agg_t["cum_pct"],
                         }
                     )
@@ -1010,9 +1240,11 @@ def build_daily_changes(
                             "amount_hkd": agg_t["amount_hkd"],
                             "shares": agg_t["shares"],
                             "vwap": agg_t["vwap"],
+                            "vwap_hkd": agg_t["vwap_hkd"],
                             "high": agg_t["high"],
                             "low": agg_t["low"],
                             "curr": agg_t["curr"],
+                            "is_a_only": agg_t["is_a_only"],
                             "cum_pct": agg_t["cum_pct"],
                         }
                     )
@@ -1045,10 +1277,12 @@ def build_daily_changes(
                             "shares": agg_t["shares"],
                             "shares_chg_pct": sh_chg_pct,
                             "vwap": agg_t["vwap"],
+                            "vwap_hkd": agg_t["vwap_hkd"],
                             "high": agg_t["high"],
                             "low": agg_t["low"],
                             "streak": streak,
                             "curr": agg_t["curr"],
+                            "is_a_only": agg_t["is_a_only"],
                             "cum_pct": agg_t["cum_pct"],
                             "is_accelerating": bool(amt_chg_pct is not None and amt_chg_pct >= 20.0),
                         }
@@ -1082,6 +1316,7 @@ def build_daily_changes(
                             "prev_high": prev_agg["high"],
                             "prev_low": prev_agg["low"],
                             "curr": prev_agg["curr"],
+                            "is_a_only": prev_agg["is_a_only"],
                             "cum_pct": cum_pct,
                             "streak_before": streak_before,
                             "reason_tag": reason_tag,
@@ -1111,6 +1346,7 @@ def build_daily_changes(
                                 "last_high": last_agg["high"],
                                 "last_low": last_agg["low"],
                                 "curr": last_agg["curr"],
+                                "is_a_only": last_agg["is_a_only"],
                                 "latest_cum_pct": latest_cum_pct,
                                 "reason_tag": reason_tag,
                             }
@@ -1369,6 +1605,121 @@ def write_sqlite_db(
     tmp_path.replace(db_path)
 
 
+def _build_market_pulse(
+    records: Sequence[Dict[str, Any]],
+    companies_summary: Dict[str, Any],
+    fx_to_hkd: Dict[str, float],
+) -> Dict[str, Any]:
+    """Build market-wide yearly/monthly buyback pulse and Top 12 Buyback Kings."""
+    yearly_map: Dict[int, Dict[str, Any]] = {}
+    monthly_map: Dict[str, Dict[str, Any]] = {}
+    for r in records:
+        td = r["trading_date"]
+        yr = int(td[:4])
+        ym = td[:7]
+        code = r["code"]
+        fx = fx_rate(r["currency"], fx_to_hkd)
+        eff_nat, _ = _effective_native_amount(r)
+        amt = eff_nat * fx
+        c_sh, t_sh = _effective_cancel_treasury(r)
+
+        ym_entry = yearly_map.setdefault(
+            yr,
+            {"amt": 0.0, "codes": set(), "records": 0, "dates": set(), "cancel": 0, "treasury": 0},
+        )
+        ym_entry["amt"] += amt
+        ym_entry["codes"].add(code)
+        ym_entry["records"] += 1
+        ym_entry["dates"].add(td)
+        ym_entry["cancel"] += c_sh
+        ym_entry["treasury"] += t_sh
+
+        mm_entry = monthly_map.setdefault(
+            ym,
+            {"amt": 0.0, "codes": set(), "records": 0},
+        )
+        mm_entry["amt"] += amt
+        mm_entry["codes"].add(code)
+        mm_entry["records"] += 1
+
+    yearly_totals = [
+        {
+            "year": yr,
+            "amount_hkd": round(v["amt"], 2),
+            "companies": len(v["codes"]),
+            "records": v["records"],
+            "trading_days": len(v["dates"]),
+            "cancel_shares": v["cancel"],
+            "treasury_shares": v["treasury"],
+        }
+        for yr, v in sorted(yearly_map.items())
+    ]
+
+    monthly_totals = [
+        {
+            "month": ym,
+            "amount_hkd": round(v["amt"], 2),
+            "companies": len(v["codes"]),
+            "records": v["records"],
+        }
+        for ym, v in sorted(monthly_map.items())
+    ]
+
+    comps = companies_summary.get("companies") or []
+    top_2026_sorted = sorted(
+        comps,
+        key=lambda c: (-(c.get("hk_amount_2026_hkd") or c.get("amount_2026_hkd") or 0.0), c["code"]),
+    )[:12]
+    top_2026 = [
+        {
+            "code": c["code"],
+            "name_zh": c["name_zh"],
+            "amount_hkd": round(float(c.get("hk_amount_2026_hkd") or c.get("amount_2026_hkd") or 0.0), 2),
+            "days": int(c.get("hk_days_2026") or c.get("days_2026") or 0),
+            "cancel_ratio": c.get("cancel_ratio"),
+        }
+        for c in top_2026_sorted
+    ]
+
+    top_all_sorted = sorted(
+        comps,
+        key=lambda c: (-(c.get("amount_all_hkd") or 0.0), c["code"]),
+    )[:12]
+    top_all = [
+        {
+            "code": c["code"],
+            "name_zh": c["name_zh"],
+            "amount_hkd": round(float(c.get("amount_all_hkd") or 0.0), 2),
+            "days": int(c.get("days_all") or 0),
+            "cancel_ratio": c.get("cancel_ratio"),
+        }
+        for c in top_all_sorted
+    ]
+
+    return {
+        "yearly_totals": yearly_totals,
+        "monthly_totals": monthly_totals,
+        "top_2026": top_2026,
+        "top_all": top_all,
+    }
+
+
+def _load_live_prices_from_financials(data_dir: Path) -> Dict[str, float]:
+    fin_path = data_dir / "financials_5y.json"
+    if not fin_path.exists():
+        return {}
+    try:
+        payload = json.loads(fin_path.read_text(encoding="utf-8"))
+        out: Dict[str, float] = {}
+        for code, entry in (payload.get("companies") or {}).items():
+            px = (entry.get("val") or {}).get("price_hkd")
+            if px is not None and float(px) > 0:
+                out[str(code).zfill(5)] = float(px)
+        return out
+    except Exception:
+        return {}
+
+
 def write_all_static_history_outputs(
     data_dir: Path,
     records: Sequence[Dict[str, Any]],
@@ -1376,6 +1727,7 @@ def write_all_static_history_outputs(
     fx_updated_at: str,
     latest_publish_date: str,
     change_lookback_days: int = 30,
+    stock_ids: Optional[Dict[str, int]] = None,
 ) -> Dict[str, Any]:
     """Write history_{year}.json, history_index.json, companies_summary.json, daily_changes.json."""
     data_dir.mkdir(parents=True, exist_ok=True)
@@ -1403,12 +1755,15 @@ def write_all_static_history_outputs(
             }
         )
 
+    live_prices_hkd = _load_live_prices_from_financials(data_dir)
     companies_summary = build_companies_summary(
         records=records,
         all_trading_dates=all_trading_dates,
         fx_to_hkd=fx_to_hkd,
         latest_publish_date=latest_publish_date,
         hk_trading_dates=hk_trading_dates,
+        stock_ids=stock_ids,
+        live_prices_hkd=live_prices_hkd,
     )
     cs_path = data_dir / "companies_summary.json"
     cs_path.write_text(
@@ -1446,9 +1801,10 @@ def write_all_static_history_outputs(
         encoding="utf-8",
     )
 
+    market_pulse = _build_market_pulse(records, companies_summary, fx_to_hkd)
     updated_at = now_hkt_str()
     history_index = {
-        "schema_version": 1,
+        "schema_version": 2,
         "min_trading_date": hk_trading_dates[0] if hk_trading_dates else "",
         "max_trading_date": hk_trading_dates[-1] if hk_trading_dates else "",
         "latest_publish_date": latest_publish_date,
@@ -1461,6 +1817,7 @@ def write_all_static_history_outputs(
         "shards": shards_meta,
         "fx_to_hkd": fx_to_hkd,
         "fx_updated_at": fx_updated_at,
+        "market_pulse": market_pulse,
         "updated_at_hkt": updated_at,
     }
     hi_path = data_dir / "history_index.json"

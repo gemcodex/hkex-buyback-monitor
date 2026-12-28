@@ -22,7 +22,7 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icon.svg" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=7" />
 </head>
 <body>
   <div class="app-shell">
@@ -135,16 +135,18 @@
           </div>
         </div>
 
+        <div id="watchlist-radar-strip" class="watchlist-radar-bar" hidden></div>
+
         <div class="kpi-grid" id="daily-kpi-grid" aria-label="當日核心指標">
           <div class="kpi-card">
-            <div class="kpi-label"><span>港元總額</span><span id="kpi-hkd-count" class="tabular">—</span></div>
+            <div class="kpi-label"><span>全市場折合港元</span><span id="kpi-hkd-count" class="tabular">—</span></div>
             <div class="kpi-value tabular" id="kpi-hkd-total">—</div>
             <div class="kpi-sub tabular" id="kpi-hkd-shares">載入中…</div>
           </div>
           <div class="kpi-card">
-            <div class="kpi-label"><span>人民幣／外幣</span><span id="kpi-fx-count" class="tabular">—</span></div>
+            <div class="kpi-label"><span>人民幣及外幣明細</span><span id="kpi-fx-count" class="tabular">—</span></div>
             <div class="kpi-value tabular" id="kpi-rmb-total">—</div>
-            <div class="kpi-sub tabular" id="kpi-other-total">USD／其他：—</div>
+            <div class="kpi-sub tabular" id="kpi-other-total">外幣：—</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label"><span>回購公司／註銷</span><span id="kpi-cancel-badge" class="tabular">—</span></div>
@@ -158,6 +160,13 @@
           </div>
         </div>
 
+        <details class="section-panel pulse-details" id="market-pulse-panel">
+          <summary>2024–2026 全市場回購脈搏（月度趨勢與回購王快選）</summary>
+          <div class="pulse-body" id="market-pulse-body">
+            <div class="panel-footnote">載入 36 個月統計中…</div>
+          </div>
+        </details>
+
         <div class="toolbar-row">
           <div class="tablist underline-tabs scroller-x" id="daily-sort-tabs" role="tablist" aria-label="今日回購排序方式">
             <button type="button" role="tab" id="dtab-amount" data-sort="amount" aria-selected="true">按原幣金額</button>
@@ -165,17 +174,24 @@
             <button type="button" role="tab" id="dtab-pct" data-sort="pct" aria-selected="false">按累計比例</button>
             <button type="button" role="tab" id="dtab-raw" data-sort="raw" aria-selected="false">完整資料</button>
           </div>
-          <button id="btn-export-daily" class="btn-export" type="button">匯出 Excel</button>
+          <div class="toolbar-inline-right">
+            <div class="view-mode-toggle" id="daily-view-mode" role="group" aria-label="檢視模式">
+              <button type="button" data-view="cards" class="active">卡片</button>
+              <button type="button" data-view="table">表格</button>
+            </div>
+            <button id="btn-export-daily" class="btn-export" type="button">匯出 Excel</button>
+          </div>
         </div>
 
         <div class="filter-bar">
           <div class="search-box">
-            <input id="daily-search" class="search-input" type="search" placeholder="搜尋股號／繁簡中文／英文" autocomplete="off" />
+            <input id="daily-search" class="search-input" type="search" placeholder="搜尋股號／繁簡／異體字／英文" autocomplete="off" />
             <button id="daily-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
           </div>
           <div class="chip-row">
             <div class="chip-group scroller-x" id="daily-currency-chips">
               <button class="chip active" data-curr="ALL" type="button">全部</button>
+              <button class="chip" data-curr="WATCH" type="button">★ 自選</button>
               <button class="chip" data-curr="HKD" type="button">HKD 港元</button>
               <button class="chip" data-curr="RMB" type="button">RMB 人民幣</button>
             </div>
@@ -214,34 +230,37 @@
 
         <div class="bucket-grid scroller-x" id="chg-buckets" role="tablist" aria-label="異動分類">
           <button type="button" role="tab" class="bucket-btn" data-bucket="newly_initiated" aria-selected="true">
-            <span class="bucket-name">新加入回購</span>
+            <span class="bucket-name" id="lbl-bk-newly">新加入回購</span>
             <span class="bucket-count tabular" id="cnt-newly">0</span>
           </button>
           <button type="button" role="tab" class="bucket-btn" data-bucket="resumed" aria-selected="false">
-            <span class="bucket-name">休整後重啟</span>
+            <span class="bucket-name" id="lbl-bk-resumed">休整後重啟</span>
             <span class="bucket-count tabular" id="cnt-resumed">0</span>
           </button>
           <button type="button" role="tab" class="bucket-btn" data-bucket="continuing" aria-selected="false">
-            <span class="bucket-name">持續及加碼</span>
+            <span class="bucket-name" id="lbl-bk-cont">持續及加碼</span>
             <span class="bucket-count tabular" id="cnt-cont">0</span>
           </button>
           <button type="button" role="tab" class="bucket-btn" data-bucket="stopped_1d" aria-selected="false">
-            <span class="bucket-name">較對比日停手</span>
+            <span class="bucket-name" id="lbl-bk-stop">較前日停手</span>
             <span class="bucket-count tabular" id="cnt-stop">0</span>
           </button>
           <button type="button" role="tab" class="bucket-btn" data-bucket="paused_regular" aria-selected="false">
-            <span class="bucket-name">正式暫停回購</span>
+            <span class="bucket-name" id="lbl-bk-paused">常規買家暫停</span>
             <span class="bucket-count tabular" id="cnt-paused">0</span>
           </button>
         </div>
 
         <div class="filter-bar">
           <div class="search-box">
-            <input id="chg-search" class="search-input" type="search" placeholder="搜尋異動清單股號／中英文名稱" autocomplete="off" />
+            <input id="chg-search" class="search-input" type="search" placeholder="搜尋異動股號／繁簡／英文" autocomplete="off" />
             <button id="chg-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
           </div>
           <div class="chip-row">
-            <span class="result-count" id="chg-bucket-desc">超過 60 個交易日未回購，於目標日首次啟動</span>
+            <div class="chip-group scroller-x">
+              <button class="chip" id="chg-watch-only" type="button">★ 僅看自選</button>
+              <span class="result-count" id="chg-bucket-desc" style="align-self:center">超過 60 個交易日未回購，於目標日首次啟動</span>
+            </div>
             <button type="button" class="mini-btn" id="chg-export-csv">匯出 CSV</button>
           </div>
         </div>
@@ -256,7 +275,7 @@
       <section class="page-view" id="view-screener" data-page-view="screener" aria-label="篩選搜尋" hidden>
         <div class="section-panel">
           <div class="search-box">
-            <input id="scr-search" class="search-input" type="search" placeholder="全庫搜尋 613 間公司（股號／繁簡中文／英文）" autocomplete="off" />
+            <input id="scr-search" class="search-input" type="search" placeholder="搜尋全部公司（股號／繁簡／英文）" autocomplete="off" />
             <button id="scr-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
           </div>
           <div class="chip-group scroller-x" id="scr-windows" style="margin-top:10px" aria-label="時間窗口">
@@ -280,9 +299,16 @@
             </label>
           </div>
 
+          <div class="chip-group scroller-x" id="scr-quick-flags" style="margin-top:8px">
+            <button class="chip" id="scr-watch-only" type="button">★ 僅看自選</button>
+            <button class="chip" data-scr-mcap="0" type="button">全部市值</button>
+            <button class="chip" data-scr-mcap="20" type="button">市值 ≥20億</button>
+            <button class="chip" data-scr-mcap="100" type="button">市值 ≥100億</button>
+          </div>
+
           <div class="preset-label">大師預設策略</div>
           <div class="preset-grid" id="scr-presets">
-            <button class="preset-chip" data-preset="discount_vwap" type="button">低於回購均價折讓</button>
+            <button class="preset-chip" data-preset="discount_vwap" type="button">低於港股均價折讓</button>
             <button class="preset-chip" data-preset="high_total_yield" type="button">稅後高股東回報 (≥8%)</button>
             <button class="preset-chip" data-preset="net_cash_fcf" type="button">嚴格淨現金＋正FCF</button>
             <button class="preset-chip" data-preset="near_10pct_cap" type="button">逼近10%上限強回購</button>
@@ -311,18 +337,6 @@
                 <span class="field-label">最高 PB</span>
                 <input id="scr-max-pb" type="number" min="0" step="0.1" class="num-input tabular" placeholder="如 1.5" />
               </label>
-              <label class="field-block">
-                <span class="field-label">排序方式</span>
-                <select id="scr-sort" class="select-input">
-                  <option value="amount">期內回購總額</option>
-                  <option value="buyback_yield">TTM 回購收益率</option>
-                  <option value="total_yield">稅後綜合股東回報率</option>
-                  <option value="vwap_discount">現價較均價折讓</option>
-                  <option value="fcf_yield">嚴格 FCF 收益率</option>
-                  <option value="days">回購天數</option>
-                  <option value="cum_pct">授權累計比例</option>
-                </select>
-              </label>
             </div>
             <div class="toggle-checks">
               <label class="check-pill"><input type="checkbox" id="scr-only-cancel" /><span>僅看擬註銷 (≥90%)</span></label>
@@ -338,11 +352,11 @@
         <div class="toolbar-row compact-bar">
           <span class="result-count tabular" id="scr-result-count">載入中…</span>
           <div class="toolbar-actions">
-            <select id="scr-sort-quick" class="select-compact" aria-label="快速排序">
+            <select id="scr-sort-quick" class="select-compact" aria-label="排序方式">
               <option value="amount">按期內總額</option>
               <option value="buyback_yield">按回購率</option>
               <option value="total_yield">按稅後總回報</option>
-              <option value="vwap_discount">按折讓均價</option>
+              <option value="vwap_discount">按港股均價折讓</option>
               <option value="fcf_yield">按FCF收益率</option>
               <option value="days">按回購天數</option>
               <option value="cum_pct">按累計比例</option>
@@ -373,7 +387,7 @@
           <div class="kpi-card">
             <div class="kpi-label"><span>零紅線警示</span></div>
             <div class="kpi-value tabular" id="fin-kpi-clean">—</div>
-            <div class="kpi-sub">受限現金／存貸／少數</div>
+            <div class="kpi-sub">具備三表公司</div>
           </div>
           <div class="kpi-card">
             <div class="kpi-label"><span>數據口徑</span></div>
@@ -384,7 +398,7 @@
 
         <div class="section-panel">
           <div class="search-box">
-            <input id="fin-search" class="search-input" type="search" placeholder="搜尋公司以開啟五年三表（IFRS）" autocomplete="off" />
+            <input id="fin-search" class="search-input" type="search" placeholder="搜尋公司開啟五年三表（IFRS）" autocomplete="off" />
             <button id="fin-search-clear" class="search-clear" type="button" aria-label="清除搜尋">×</button>
           </div>
           <div class="chip-group scroller-x" id="fin-org-chips" style="margin-top:10px">
@@ -394,20 +408,28 @@
             <button class="chip" data-org="保險" type="button">保險</button>
             <button class="chip" data-org="證券" type="button">證券</button>
           </div>
+          <div class="chip-group scroller-x" id="fin-mcap-chips" style="margin-top:8px">
+            <button class="chip" id="fin-watch-only" type="button">★ 自選</button>
+            <button class="chip" data-mcap="0" type="button">全部市值</button>
+            <button class="chip active" data-mcap="20" type="button">市值 ≥20億港元</button>
+            <button class="chip" data-mcap="100" type="button">市值 ≥100億港元</button>
+          </div>
           <div class="toggle-checks" style="margin-top:10px">
             <label class="check-pill"><input type="checkbox" id="fin-only-clean" /><span>排除財務紅線</span></label>
             <label class="check-pill"><input type="checkbox" id="fin-only-netcash" /><span>僅看嚴格淨現金 &gt; 0</span></label>
           </div>
           <div class="chip-group scroller-x" id="fin-sort-chips" style="margin-top:10px">
             <button class="chip active" data-sort="total_yield" type="button">稅後總回報率</button>
+            <button class="chip" data-sort="buyback_yield" type="button">回購收益率</button>
             <button class="chip" data-sort="fcf_yield" type="button">嚴格FCF收益率</button>
             <button class="chip" data-sort="net_cash_pct" type="button">淨現金／市值</button>
             <button class="chip" data-sort="low_pb" type="button">低 PB</button>
             <button class="chip" data-sort="low_pe" type="button">低 PE</button>
-            <button class="chip" data-sort="buyback_yield" type="button">回購收益率</button>
           </div>
+          <div class="panel-footnote" id="fin-mcap-note">預設過濾市值 &lt;20 億微盤極端值（搜尋時自動查全庫）</div>
         </div>
 
+        <div id="fin-pro-banner"></div>
         <div class="toolbar-row compact-bar">
           <span class="result-count tabular" id="fin-result-count">0 間</span>
           <span class="panel-footnote-inline">點按任意公司直達「五年三表 (IFRS)」</span>
@@ -525,7 +547,10 @@
           <h2 class="sheet-title" id="detail-title">公司詳情</h2>
           <div class="sheet-subtitle tabular" id="detail-subtitle">—</div>
         </div>
-        <button class="sheet-close" id="detail-close" type="button" aria-label="關閉詳情">×</button>
+        <div class="sheet-header-right">
+          <button class="watch-star-btn header-star" id="detail-watch-btn" type="button" aria-label="加入或移除自選追蹤">☆ 自選</button>
+          <button class="sheet-close" id="detail-close" type="button" aria-label="關閉詳情">×</button>
+        </div>
       </div>
 
       <div class="sheet-tabs underline-tabs scroller-x" id="detail-tabs" role="tablist" aria-label="公司深度分析分頁">
@@ -594,6 +619,6 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=7"></script>
 </body>
 </html>

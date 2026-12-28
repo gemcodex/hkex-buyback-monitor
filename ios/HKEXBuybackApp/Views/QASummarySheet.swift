@@ -39,7 +39,7 @@ struct QASummarySheet: View {
                     kvRow("註銷＋庫存可核對紀錄", "\(report.qa.cancelTreasuryCheckable) 筆")
                     kvRow("註銷／庫存空白紀錄", "\(report.qa.cancelTreasuryBlank) 筆")
                     kvRow("百分比格式異常", "\(report.qa.pctFormatAnomaly) 筆")
-                    kvRow("匯出結構", "6 分頁 · A:M 共 13 欄 · 原幣 #,##0 · 股價 #,##0.00")
+                    kvRow("匯出結構", "3 分頁 · A:M 共 13 欄 · 原幣 #,##0 · 股價 #,##0.00")
                 }
             }
             .navigationTitle("來源與說明")

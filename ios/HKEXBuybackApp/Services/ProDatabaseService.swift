@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 @MainActor
 final class ProDatabaseService: ObservableObject {
@@ -18,10 +19,12 @@ final class ProDatabaseService: ObservableObject {
     @Published private(set) var isLoadingFullHistory: Bool = false
     @Published private(set) var lastSyncMessage: String?
     @Published private(set) var errorMessage: String?
+    @Published private(set) var watchlist: Set<String> = []
 
     private let session: URLSession
     private let cacheDir: URL
     private let metadataKey = "ProDatabaseLastUpdatedHKT"
+    private let watchlistKey = "hkex_buyback_watchlist_v1"
 
     var allTradingDates: [String] {
         if let idxDates = historyIndex?.allTradingDates, !idxDates.isEmpty {
@@ -32,7 +35,7 @@ final class ProDatabaseService: ObservableObject {
 
     var fxToHKD: [String: Double] {
         historyIndex?.fxToHKD ?? [
-            "HKD": 1.0, "RMB": 1.085, "CNY": 1.085, "USD": 7.78, "GBP": 9.85, "EUR": 8.35
+            "HKD": 1.0, "RMB": 1.17, "CNY": 1.17, "USD": 7.84, "GBP": 10.02, "EUR": 8.39, "MYR": 1.72
         ]
     }
 
@@ -58,6 +61,20 @@ final class ProDatabaseService: ObservableObject {
         return "尚未同步"
     }
 
+    func isWatched(_ code: String) -> Bool {
+        watchlist.contains(code)
+    }
+
+    func toggleWatchlist(_ code: String) {
+        if watchlist.contains(code) {
+            watchlist.remove(code)
+        } else {
+            watchlist.insert(code)
+        }
+        UserDefaults.standard.set(Array(watchlist).sorted(), forKey: watchlistKey)
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+
     init() {
         let cfg = URLSessionConfiguration.default
         cfg.timeoutIntervalForRequest = 20
@@ -65,7 +82,7 @@ final class ProDatabaseService: ObservableObject {
         cfg.requestCachePolicy = .returnCacheDataElseLoad
         cfg.httpAdditionalHeaders = [
             "Accept-Encoding": "gzip, deflate",
-            "User-Agent": "HKEXBuybackMonitorPro-iOS/2.0"
+            "User-Agent": "HKEXBuybackMonitorPro-iOS/2.1"
         ]
         self.session = URLSession(configuration: cfg)
 
@@ -73,6 +90,10 @@ final class ProDatabaseService: ObservableObject {
         let dir = baseCache.appendingPathComponent("HKEXBuybackProData", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.cacheDir = dir
+
+        if let saved = UserDefaults.standard.stringArray(forKey: watchlistKey) {
+            self.watchlist = Set(saved)
+        }
 
         loadCachedFromDisk()
     }
@@ -193,23 +214,67 @@ final class ProDatabaseService: ObservableObject {
                 resumed: [],
                 continuing: [],
                 stopped1d: [],
-                pausedRegular: []
+                pausedRegular: [],
+                isCustomComparison: false
             )
         }
+        let cmpIdx = dates.firstIndex(of: compareDate) ?? max(0, targetIdx - 1)
+        let isCustom = cmpIdx != targetIdx - 1
 
-        // Aggregate per code on each date
-        func aggByCode(on date: String) -> [String: (amountHKD: Double, shares: Int, curr: String, cumPct: Double?, vwap: Double?, nameZh: String, companyEn: String)] {
-            var map: [String: (Double, Int, String, Double?, Double?, String, String)] = [:]
+        struct AggInfo {
+            var amountHKD: Double = 0
+            var shares: Int = 0
+            var hkAmt: Double = 0
+            var hkAmtHKD: Double = 0
+            var hkShares: Int = 0
+            var aAmt: Double = 0
+            var aShares: Int = 0
+            var hasHK: Bool = false
+            var hasA: Bool = false
+            var hkCurr: String = "HKD"
+            var aCurr: String = "RMB"
+            var curr: String = "HKD"
+            var cumPct: Double? = nil
+            var nameZh: String = ""
+            var companyEn: String = ""
+
+            var isAOnly: Bool { hasA && !hasHK }
+            var displayCurr: String { hasHK ? hkCurr : aCurr }
+            var nativeVWAP: Double? {
+                if hasHK && hkShares > 0 { return hkAmt / Double(hkShares) }
+                if hasA && aShares > 0 { return aAmt / Double(aShares) }
+                return nil
+            }
+            var vwapHKD: Double? {
+                guard hasHK && hkShares > 0 else { return nil }
+                return hkAmtHKD / Double(hkShares)
+            }
+        }
+
+        // Aggregate per code on each date, keeping HK vs A share VWAP separated
+        func aggByCode(on date: String) -> [String: AggInfo] {
+            var map: [String: AggInfo] = [:]
             for r in historyRowsByDate[date] ?? [] {
-                if var cur = map[r.code] {
-                    cur.0 += r.amountHKD
-                    cur.1 += r.shares
-                    if let p = r.cumPct { cur.3 = p }
-                    cur.4 = cur.1 > 0 ? cur.0 / Double(cur.1) : cur.4
-                    map[r.code] = cur
+                var cur = map[r.code] ?? AggInfo(curr: r.currency, nameZh: r.nameZh, companyEn: r.companyEn)
+                cur.amountHKD += r.amountHKD
+                cur.shares += r.shares
+                if r.isAShare {
+                    cur.hasA = true
+                    cur.aCurr = r.currency
+                    cur.aAmt += r.amount
+                    cur.aShares += r.shares
                 } else {
-                    map[r.code] = (r.amountHKD, r.shares, r.currency, r.cumPct, r.vwapHKD, r.nameZh, r.companyEn)
+                    cur.hasHK = true
+                    cur.hkCurr = r.currency
+                    cur.hkAmt += r.amount
+                    cur.hkAmtHKD += r.amountHKD
+                    cur.hkShares += r.shares
                 }
+                if let p = r.cumPct { cur.cumPct = p }
+                cur.curr = cur.displayCurr
+                if cur.nameZh.isEmpty { cur.nameZh = r.nameZh }
+                if cur.companyEn.isEmpty { cur.companyEn = r.companyEn }
+                map[r.code] = cur
             }
             return map
         }
@@ -281,7 +346,45 @@ final class ProDatabaseService: ObservableObject {
                 return Double(info.shares - ps) / Double(ps) * 100.0
             }()
 
-            if !prev1to60.contains(code) {
+            if isCustom {
+                if prevInfo == nil {
+                    newlyInitiated.append(SignalEntry(
+                        code: code,
+                        nameZh: info.nameZh,
+                        companyEn: info.companyEn,
+                        amountHKD: info.amountHKD,
+                        shares: info.shares,
+                        vwap: info.nativeVWAP,
+                        vwapHKD: info.vwapHKD,
+                        curr: info.displayCurr,
+                        isAOnly: info.isAOnly,
+                        cumPct: info.cumPct,
+                        streak: streakEnding(at: targetIdx, code: code),
+                        reasonTag: "基準日 \(compareDate) 未回購，於 \(targetDate) 新進場"
+                    ))
+                } else {
+                    let st = streakEnding(at: targetIdx, code: code)
+                    continuing.append(SignalEntry(
+                        code: code,
+                        nameZh: info.nameZh,
+                        companyEn: info.companyEn,
+                        amountHKD: info.amountHKD,
+                        prevAmountHKD: prevAmt,
+                        amountChgPct: chgPct,
+                        shares: info.shares,
+                        sharesChgPct: shChgPct,
+                        vwap: info.nativeVWAP,
+                        vwapHKD: info.vwapHKD,
+                        curr: info.displayCurr,
+                        isAOnly: info.isAOnly,
+                        cumPct: info.cumPct,
+                        streak: st,
+                        prevDate: compareDate,
+                        isAccelerating: (chgPct ?? 0) >= 20.0,
+                        reasonTag: "於基準日與目標日均有回購"
+                    ))
+                }
+            } else if !prev1to60.contains(code) {
                 let priorRows = (historyRowsByCode[code] ?? []).filter { $0.tradingDate < targetDate }
                 let isFirst = priorRows.isEmpty
                 let prevMaxPct = priorRows.compactMap(\.cumPct).max()
@@ -292,8 +395,10 @@ final class ProDatabaseService: ObservableObject {
                     companyEn: info.companyEn,
                     amountHKD: info.amountHKD,
                     shares: info.shares,
-                    vwap: info.vwap,
-                    curr: info.curr,
+                    vwap: info.nativeVWAP,
+                    vwapHKD: info.vwapHKD,
+                    curr: info.displayCurr,
+                    isAOnly: info.isAOnly,
                     cumPct: info.cumPct,
                     streak: 1,
                     isFirstSince2024: isFirst,
@@ -310,8 +415,10 @@ final class ProDatabaseService: ObservableObject {
                     companyEn: info.companyEn,
                     amountHKD: info.amountHKD,
                     shares: info.shares,
-                    vwap: info.vwap,
-                    curr: info.curr,
+                    vwap: info.nativeVWAP,
+                    vwapHKD: info.vwapHKD,
+                    curr: info.displayCurr,
+                    isAOnly: info.isAOnly,
                     cumPct: info.cumPct,
                     streak: 1,
                     gapDays: gap,
@@ -330,8 +437,10 @@ final class ProDatabaseService: ObservableObject {
                     amountChgPct: chgPct,
                     shares: info.shares,
                     sharesChgPct: shChgPct,
-                    vwap: info.vwap,
-                    curr: info.curr,
+                    vwap: info.nativeVWAP,
+                    vwapHKD: info.vwapHKD,
+                    curr: info.displayCurr,
+                    isAOnly: info.isAOnly,
                     cumPct: info.cumPct,
                     streak: st,
                     prevDate: compareDate,
@@ -339,15 +448,16 @@ final class ProDatabaseService: ObservableObject {
                     reasonTag: isAcc ? "單日金額加碼逾 20%" : "連續回購第 \(st) 個交易日"
                 ))
             } else {
-                // Edge case: active exactly 5 trading days ago -> place in resumed
                 resumed.append(SignalEntry(
                     code: code,
                     nameZh: info.nameZh,
                     companyEn: info.companyEn,
                     amountHKD: info.amountHKD,
                     shares: info.shares,
-                    vwap: info.vwap,
-                    curr: info.curr,
+                    vwap: info.nativeVWAP,
+                    vwapHKD: info.vwapHKD,
+                    curr: info.displayCurr,
+                    isAOnly: info.isAOnly,
                     cumPct: info.cumPct,
                     streak: 1,
                     gapDays: 4,
@@ -357,12 +467,11 @@ final class ProDatabaseService: ObservableObject {
         }
 
         // 2. stopped_1d: active on compareDate, NOT active on targetDate
-        let cmpIdx = dates.firstIndex(of: compareDate) ?? max(0, targetIdx - 1)
         for (code, info) in compareMap where targetMap[code] == nil {
             let stBefore = streakEnding(at: cmpIdx, code: code)
             let reason = (info.cumPct ?? 0) >= 0.085
                 ? "授權額度逼近 10% 上限"
-                : "較對比日暫停一日（留意股價波動或靜默期）"
+                : (isCustom ? "於 \(compareDate) 有回購，於 \(targetDate) 退場" : "較對比日暫停一日（留意股價波動或靜默期）")
             stopped1d.append(SignalEntry(
                 code: code,
                 nameZh: info.nameZh,
@@ -370,8 +479,10 @@ final class ProDatabaseService: ObservableObject {
                 amountHKD: info.amountHKD,
                 prevAmountHKD: info.amountHKD,
                 shares: info.shares,
-                vwap: info.vwap,
-                curr: info.curr,
+                vwap: info.nativeVWAP,
+                vwapHKD: info.vwapHKD,
+                curr: info.displayCurr,
+                isAOnly: info.isAOnly,
                 cumPct: info.cumPct,
                 streak: stBefore,
                 gapDays: 1,
@@ -398,11 +509,19 @@ final class ProDatabaseService: ObservableObject {
             guard activeIn30 >= 3 else { continue }
             let lastD = dates[lastIdx]
             let lastRows = (historyRowsByDate[lastD] ?? []).filter { $0.code == code }
-            let sumAmt = lastRows.reduce(0.0) { $0 + $1.amountHKD }
-            let sumSh = lastRows.reduce(0) { $0 + $1.shares }
+            var info = AggInfo()
+            for r in lastRows {
+                info.amountHKD += r.amountHKD
+                info.shares += r.shares
+                if r.isAShare {
+                    info.hasA = true; info.aCurr = r.currency; info.aAmt += r.amount; info.aShares += r.shares
+                } else {
+                    info.hasHK = true; info.hkCurr = r.currency; info.hkAmt += r.amount; info.hkAmtHKD += r.amountHKD; info.hkShares += r.shares
+                }
+                if let p = r.cumPct { info.cumPct = p }
+            }
             let firstRow = lastRows.first
-            let cum = lastRows.compactMap(\.cumPct).last
-            let reason = (cum ?? 0) >= 0.085
+            let reason = (info.cumPct ?? 0) >= 0.085
                 ? "授權額度逼近 10% 上限"
                 : "連續停手 \(pausedDays) 個交易日（留意業績靜默期／價格溢價）"
 
@@ -410,11 +529,13 @@ final class ProDatabaseService: ObservableObject {
                 code: code,
                 nameZh: firstRow?.nameZh ?? companiesByCode[code]?.nameZh ?? code,
                 companyEn: firstRow?.companyEn ?? companiesByCode[code]?.companyEn ?? "",
-                amountHKD: sumAmt,
-                shares: sumSh,
-                vwap: sumSh > 0 ? sumAmt / Double(sumSh) : nil,
-                curr: firstRow?.currency ?? "HKD",
-                cumPct: cum,
+                amountHKD: info.amountHKD,
+                shares: info.shares,
+                vwap: info.nativeVWAP,
+                vwapHKD: info.vwapHKD,
+                curr: info.displayCurr,
+                isAOnly: info.isAOnly,
+                cumPct: info.cumPct,
                 gapDays: pausedDays,
                 lastDate: lastD,
                 recent30dDays: activeIn30,
@@ -435,7 +556,8 @@ final class ProDatabaseService: ObservableObject {
             resumed: resumed,
             continuing: continuing,
             stopped1d: stopped1d,
-            pausedRegular: pausedRegular
+            pausedRegular: pausedRegular,
+            isCustomComparison: isCustom
         )
     }
 
@@ -443,19 +565,19 @@ final class ProDatabaseService: ObservableObject {
 
     func exportScreenerCSV(items: [CompanySummary], window: ScreenerWindow) throws -> URL {
         var lines: [String] = [
-            "股號,繁中名稱,英文名稱,\(window.rawValue)回購額_HKD,回購日數,全期VWAP_HKD,最新累計比例_%,註銷比例_%,連買日數,最後回購日,稅後總回報率_%,紅線標籤"
+            "股號,繁中名稱,英文名稱,市場口徑,\(window.rawValue)回購額_HKD,回購日數,窗口港股VWAP_HKD,最新累計比例_%,註銷比例_%,連買日數,最後回購日,稅後總回報率_%,紅線標籤"
         ]
         for c in items {
             let fin = financialsByCode[c.code]
             let val = fin?.valuation
             let nameSafe = "\"\(c.nameZh.replacingOccurrences(of: "\"", with: "\"\""))\""
             let enSafe = "\"\(c.companyEn.replacingOccurrences(of: "\"", with: "\"\""))\""
-            let vwapStr = c.vwapAllHKD.map { String(format: "%.2f", $0) } ?? ""
+            let vwapStr = c.hkVwap(for: window).map { String(format: "%.2f", $0) } ?? ""
             let cumStr = c.latestCumPct.map { String(format: "%.4f", $0 * 100) } ?? ""
             let cancelStr = c.cancelRatio.map { String(format: "%.1f", $0 * 100) } ?? ""
             let totY = val?.totalYieldAftertax.map { String(format: "%.2f", $0) } ?? ""
             let red = "\"\((fin?.redLines ?? []).joined(separator: "|"))\""
-            lines.append("\(c.code),\(nameSafe),\(enSafe),\(Int(c.amount(for: window).rounded())),\(c.days(for: window)),\(vwapStr),\(cumStr),\(cancelStr),\(c.activeStreak),\(c.lastDate),\(totY),\(red)")
+            lines.append("\(c.code),\(nameSafe),\(enSafe),\(c.marketScope),\(Int(c.amount(for: window).rounded())),\(c.days(for: window)),\(vwapStr),\(cumStr),\(cancelStr),\(c.activeStreak),\(c.lastDate),\(totY),\(red)")
         }
         let csv = "\u{FEFF}" + lines.joined(separator: "\n")
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("HKEXBuybackExports", isDirectory: true)

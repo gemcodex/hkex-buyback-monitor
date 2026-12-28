@@ -4,18 +4,23 @@ struct BuybackRowView: View {
     let record: BuybackRecord
     var quote: LiveStockQuote? = nil
     var buybackMcapRatio: Double? = nil
+    var isDelisted: Bool = false
+    var isWatched: Bool = false
+    var onToggleWatch: (() -> Void)? = nil
 
     private var priceRangeText: String {
-        guard let hi = record.highPrice, let lo = record.lowPrice else { return "—" }
+        guard let hi = record.highPrice else { return "—" }
+        let lo = record.lowPrice ?? hi
+        let prefix = ProFormat.currencyCodePrefix(record.currency)
         if hi == lo {
-            return BuybackFormatter.formatPrice(hi)
+            return "\(prefix)\(BuybackFormatter.formatPrice(hi))"
         }
-        return "\(BuybackFormatter.formatPrice(lo)) – \(BuybackFormatter.formatPrice(hi))"
+        return "\(prefix)\(BuybackFormatter.formatPrice(lo)) – \(BuybackFormatter.formatPrice(hi))"
     }
 
     private var livePriceText: String {
         guard let q = quote else { return "載入中…" }
-        let prefix = q.currency.uppercased() == "CNY" ? "CNY " : "HKD "
+        let prefix = ProFormat.currencyCodePrefix(q.currency)
         let sign = q.changePct > 0 ? "+" : ""
         return "\(prefix)\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"
     }
@@ -43,6 +48,15 @@ struct BuybackRowView: View {
                             .font(.headline)
                             .foregroundStyle(.primary)
                             .lineLimit(1)
+
+                        if let onToggleWatch {
+                            Button(action: onToggleWatch) {
+                                Image(systemName: isWatched ? "star.fill" : "star")
+                                    .font(.caption)
+                                    .foregroundColor(isWatched ? .orange : .secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     }
 
                     HStack(spacing: 6) {
@@ -54,6 +68,14 @@ struct BuybackRowView: View {
                             .foregroundColor(record.currency == "RMB" ? .orange : .secondary)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
 
+                        if record.isAShare {
+                            TagPill(text: "A股", color: .orange)
+                        }
+
+                        if isDelisted {
+                            TagPill(text: "已退市", color: .secondary)
+                        }
+
                         Text(record.secType)
                             .font(.caption2.weight(.medium))
                             .padding(.horizontal, 6)
@@ -61,10 +83,12 @@ struct BuybackRowView: View {
                             .background(Color.secondary.opacity(0.12))
                             .foregroundStyle(.secondary)
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                            .lineLimit(1)
 
                         Text(record.disposeSummary)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                            .lineLimit(1)
                     }
                 }
 
@@ -89,7 +113,7 @@ struct BuybackRowView: View {
                     value: BuybackFormatter.formatMktCapYi(quote?.totalMktCapYi, currency: quote?.currency ?? "HKD")
                 )
                 Spacer()
-                metricColumn(title: "當日佔市值", value: liveRatioText, align: .trailing)
+                metricColumn(title: "佔現時市值", value: liveRatioText, align: .trailing)
             }
             .padding(.horizontal, 9)
             .padding(.vertical, 6)
@@ -101,7 +125,7 @@ struct BuybackRowView: View {
                 Spacer()
                 metricColumn(title: "價格區間", value: priceRangeText)
                 Spacer()
-                metricColumn(title: "原幣總代價", value: BuybackFormatter.formatRoundedAmount(record.aggregatePrice), align: .trailing)
+                metricColumn(title: "原幣總代價", value: "\(ProFormat.currencyCodePrefix(record.currency))\(BuybackFormatter.formatRoundedAmount(record.aggregatePrice))", align: .trailing)
             }
         }
         .padding(12)

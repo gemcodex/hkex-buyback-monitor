@@ -235,6 +235,7 @@ class StockNameCache:
     def __init__(self, ttl_seconds: int = 3600 * 6):
         self.ttl_seconds = ttl_seconds
         self._names: Dict[str, str] = {}
+        self._stock_ids: Dict[str, int] = {}
         self._fetched_at: float = 0.0
         self._loaded_xlsx_fallback: bool = False
 
@@ -244,23 +245,35 @@ class StockNameCache:
             return self._names
 
         names: Dict[str, str] = {}
+        stock_ids: Dict[str, int] = {}
         try:
             data = _http_get(HKEX_ACTIVE_STOCKS_ZH_URL, timeout=15)
             items = json.loads(data.decode("utf-8"))
             for item in items:
                 code = str(item.get("c", "")).strip()
                 name = str(item.get("n", "")).strip()
-                if code and name:
-                    names[code.zfill(5)] = name
+                sid = item.get("i")
+                if code:
+                    code5 = code.zfill(5)
+                    if name:
+                        names[code5] = name
+                    if sid is not None and str(sid).strip().isdigit():
+                        stock_ids[code5] = int(str(sid).strip())
         except Exception:
             if self._names:
                 return self._names
 
         if names:
             self._names = names
+            self._stock_ids = stock_ids
             self._fetched_at = now
             self._loaded_xlsx_fallback = False
         return self._names
+
+    def get_stock_ids(self, force_refresh: bool = False) -> Dict[str, int]:
+        if force_refresh or not self._stock_ids:
+            self.get_names(force_refresh=force_refresh)
+        return dict(self._stock_ids)
 
     def fill_missing_from_official_xlsx(self, missing_codes: List[str]) -> Dict[str, str]:
         """Fallback to HKEX ListOfSecurities_c.xlsx if any code is absent from JSON."""

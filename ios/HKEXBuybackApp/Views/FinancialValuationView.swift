@@ -8,6 +8,9 @@ struct FinancialValuationView: View {
     @State private var searchText: String = ""
     @State private var selectedTab: StatementTab = .valuation
     @State private var selectedCode: String = "00700"
+    @State private var minMcap20Yi: Bool = true
+    @State private var watchlistOnly: Bool = false
+    @State private var showInHKD: Bool = true
     @State private var scenarioMultiple: Double = 12.0
     @State private var scenarioScale: Double = 1.0
     @State private var showingDetailSheet: CodeSheetItem?
@@ -22,15 +25,42 @@ struct FinancialValuationView: View {
         var id: String { rawValue }
     }
 
+    private func fxRate(for company: CompanyFinancials) -> Double {
+        if !showInHKD { return 1.0 }
+        return proDB.fxToHKD[company.tableCurrency.uppercased()] ?? 1.0
+    }
+
+    private func unitSuffix(for company: CompanyFinancials) -> String {
+        if showInHKD { return "億港元" }
+        return "億\(BuybackFormatter.currencyUnitZh(company.tableCurrency))"
+    }
+
+    private func convertedMillions(_ value: Double?, company: CompanyFinancials) -> Double? {
+        guard let value, value.isFinite else { return nil }
+        return value * fxRate(for: company)
+    }
+
+    private func displayMoneyYi(_ value: Double?, company: CompanyFinancials) -> String {
+        ProFormat.moneyYi(fromMillions: convertedMillions(value, company: company), unitSuffix: unitSuffix(for: company))
+    }
+
     private var sortedFinancials: [CompanyFinancials] {
         let all = Array(proDB.financialsByCode.values)
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let stripped = q.drop(while: { $0 == "0" })
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
 
-        let filtered = q.isEmpty ? all : all.filter { f in
-            f.code.contains(q)
-                || (!stripped.isEmpty && f.code.drop(while: { $0 == "0" }).contains(stripped))
-                || f.nameZh.lowercased().contains(q)
+        let filtered = all.filter { f in
+            if watchlistOnly && !proDB.isWatched(f.code) { return false }
+            if q.isEmpty && minMcap20Yi {
+                let mcap = f.valuation?.ahMcapHKD ?? 0
+                if mcap < 2_000_000_000.0 && f.code != "00700" && f.code != "00883" {
+                    return false
+                }
+            }
+            if !q.isEmpty {
+                let en = proDB.companiesByCode[f.code]?.companyEn ?? ""
+                return ProSearchNormalizer.matches(query: q, code: f.code, nameZh: f.nameZh, companyEn: en)
+            }
+            return true
         }
 
         return filtered.sorted { a, b in
@@ -42,7 +72,11 @@ struct FinancialValuationView: View {
     }
 
     private var activeCompany: CompanyFinancials? {
-        proDB.financialsByCode[selectedCode] ?? sortedFinancials.first
+        if let cur = proDB.financialsByCode[selectedCode],
+           searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return cur
+        }
+        return sortedFinancials.first ?? proDB.financialsByCode[selectedCode]
     }
 
     var body: some View {
@@ -93,7 +127,7 @@ struct FinancialValuationView: View {
                         ContentUnavailableView(
                             "暫無財報數據",
                             systemImage: "building.columns",
-                            description: Text("請先於「Pro 帳戶」手動同步離線資料庫，或檢查網絡連線。")
+                            description: Text("請先於「Pro 帳戶」手動同步離線資料庫，或放寬搜尋／市值門檻。")
                         )
                         .padding(.vertical, 28)
                     }
@@ -148,7 +182,7 @@ struct FinancialValuationView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("搜尋股號或繁中名稱（例：00883／中海油）", text: $searchText)
+                TextField("搜尋股號或繁簡名稱（例：00883／汇丰／中海油）", text: $searchText)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                 if !searchText.isEmpty {
@@ -162,6 +196,52 @@ struct FinancialValuationView: View {
             .padding(.vertical, 8)
             .background(Color(.tertiarySystemGroupedBackground))
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 7) {
+                    Button {
+                        watchlistOnly.toggle()
+                    } label: {
+                        HStack(spacing: 3) {
+                            Image(systemName: watchlistOnly ? "star.fill" : "star")
+                            Text("自選")
+                        }
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(watchlistOnly ? Color.orange : Color(.tertiarySystemGroupedBackground))
+                        .foregroundColor(watchlistOnly ? .white : .primary)
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        minMcap20Yi.toggle()
+                    } label: {
+                        Text("市值 ≥20億")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(minMcap20Yi ? Color.blue : Color(.tertiarySystemGroupedBackground))
+                            .foregroundColor(minMcap20Yi ? .white : .primary)
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        showInHKD.toggle()
+                    } label: {
+                        Text(showInHKD ? "單位：億港元" : "單位：原幣億元")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 9)
+                            .padding(.vertical, 5)
+                            .background(Color(.tertiarySystemGroupedBackground))
+                            .foregroundColor(Color("AccentColor"))
+                            .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 7) {
@@ -190,6 +270,7 @@ struct FinancialValuationView: View {
 
     private func companyHeaderCard(_ company: CompanyFinancials) -> some View {
         let val = company.valuation
+        let watched = proDB.isWatched(company.code)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 4) {
@@ -203,11 +284,33 @@ struct FinancialValuationView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
                         Text(company.nameZh)
                             .font(.headline)
+                        Button {
+                            proDB.toggleWatchlist(company.code)
+                        } label: {
+                            Image(systemName: watched ? "star.fill" : "star")
+                                .font(.subheadline)
+                                .foregroundColor(watched ? .orange : .secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    HStack(spacing: 5) {
-                        TagPill(text: company.orgType, color: .blue)
-                        TagPill(text: "財報幣種 \(company.tableCurrency)", color: .secondary)
-                        TagPill(text: "\(company.secTypeZh) 股息稅 \(Int((company.divTaxRate * 100).rounded()))%", color: .indigo)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            TagPill(text: company.orgType, color: .blue)
+                            TagPill(text: company.currLabel, color: .secondary)
+                            TagPill(text: "\(company.secTypeZh) 股息稅 \(Int((company.divTaxRate * 100).rounded()))%", color: .indigo)
+                            if company.isDelisted {
+                                TagPill(text: "已退市", color: .secondary)
+                            }
+                            if val?.isSpecialDivSuspect == true {
+                                TagPill(text: "疑含特別息", color: .orange)
+                            }
+                            if val?.isExtremeFcfOutlier == true {
+                                TagPill(text: "極端值待核", color: .orange)
+                            }
+                            if let bb = val?.buybackYieldTTM, bb == 0, val?.ahMcapHKD != nil {
+                                TagPill(text: "近12月零回購", color: .secondary)
+                            }
+                        }
                     }
                 }
                 Spacer()
@@ -222,7 +325,14 @@ struct FinancialValuationView: View {
                 }
             }
 
-            if !company.redLines.isEmpty {
+            if !company.hasStatements {
+                Label(
+                    company.isReit ? "房託基金（REIT）／特殊架構暫無標準三表，不適用財務紅線核查" : "暫無完整標準五年三表，不執行紅線核查",
+                    systemImage: "info.circle.fill"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            } else if !company.redLines.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(company.redLines, id: \.self) { r in
@@ -263,8 +373,14 @@ struct FinancialValuationView: View {
                 }
                 CompactKVRow(label: "A+H 總市值（港元）", value: ProFormat.moneyHKD(val?.ahMcapHKD))
                 CompactKVRow(label: "PE (TTM) / PB", value: "\(ProFormat.multiple(val?.peTTM)) / \(ProFormat.multiple(val?.pb))")
-                CompactKVRow(label: "嚴格 FCF 收益率", value: company.isFinancial ? "金融機構不適用" : ProFormat.pct(val?.fcfYieldPct))
-                CompactKVRow(label: "嚴格淨現金佔市值", value: company.isFinancial ? "金融機構不適用" : ProFormat.pct(val?.netCashMcapPct))
+                CompactKVRow(
+                    label: "嚴格 FCF 收益率",
+                    value: (company.isFinancial || !company.hasStatements) ? "不適用" : ProFormat.pct(val?.fcfYieldPct)
+                )
+                CompactKVRow(
+                    label: "嚴格淨現金佔市值",
+                    value: (company.isFinancial || !company.hasStatements) ? "不適用" : ProFormat.pct(val?.netCashMcapPct)
+                )
                 Divider()
                 CompactKVRow(label: "稅前股息率", value: ProFormat.pct(val?.divYieldPretax))
                 CompactKVRow(label: "稅後股息率（香港口徑）", value: ProFormat.pct(val?.divYieldAftertax))
@@ -280,8 +396,15 @@ struct FinancialValuationView: View {
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("互動情景壓力測試（\(val?.anchorMetric ?? "3年均値")）")
-                    .font(.subheadline.weight(.bold))
+                HStack {
+                    Text("互動情景壓力測試（\(val?.anchorMetric ?? "3年均值")）")
+                        .font(.subheadline.weight(.bold))
+                    Spacer()
+                    Button("重設預設倍數") {
+                        resetSliders(for: company)
+                    }
+                    .font(.caption2.weight(.semibold))
+                }
 
                 HStack {
                     scenarioBox("悲觀", val?.bearTargetHKD, val?.priceHKD, color: .red)
@@ -362,42 +485,61 @@ struct FinancialValuationView: View {
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 
+    private func reitNeutralCard(_ company: CompanyFinancials) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(company.isReit ? "房託基金（REIT）口徑說明" : "暫無標準財務報表", systemImage: "info.circle.fill")
+                .font(.subheadline.weight(.bold))
+                .foregroundColor(.blue)
+            Text("此標的屬房地產投資信託基金或特殊架構，第三方接口未提供標準 IFRS 企業三表；建議結合港交所官方年度業績公告核實可分派收入（DPU）及資產負債比率。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.blue.opacity(0.06))
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
     private func incomeSection(_ company: CompanyFinancials) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("5 年損益表（單位：百萬\(BuybackFormatter.currencyUnitZh(company.tableCurrency))）")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+            if !company.hasStatements {
+                reitNeutralCard(company)
+            } else {
+                Text("5 年損益表（單位：\(unitSuffix(for: company))）")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
 
-            if !company.income.isEmpty {
-                Chart(company.income) { row in
-                    BarMark(
-                        x: .value("期間", row.period),
-                        y: .value("股東應占溢利", row.np ?? 0)
-                    )
-                    .foregroundStyle(Color("AccentColor").gradient)
-                }
-                .frame(height: 170)
-            }
-
-            ForEach(company.income.reversed()) { row in
-                VStack(spacing: 4) {
-                    HStack {
-                        Text(row.period)
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                        Spacer()
-                        if let eps = row.eps {
-                            Text("EPS \(String(format: "%.2f", eps))")
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                        }
+                if !company.income.isEmpty {
+                    Chart(company.income) { row in
+                        BarMark(
+                            x: .value("期間", row.period),
+                            y: .value("股東應占溢利", (convertedMillions(row.np, company: company) ?? 0) / 100.0)
+                        )
+                        .foregroundStyle(Color("AccentColor").gradient)
                     }
-                    CompactKVRow(label: "營業收入", value: ProFormat.moneyMillions(row.rev, currency: company.tableCurrency))
-                    CompactKVRow(label: "經營溢利", value: ProFormat.moneyMillions(row.op, currency: company.tableCurrency))
-                    CompactKVRow(label: "股東應占溢利", value: ProFormat.moneyMillions(row.np, currency: company.tableCurrency))
+                    .frame(height: 170)
                 }
-                .padding(10)
-                .background(Color(.tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                ForEach(company.income.reversed()) { row in
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text(row.period)
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                            Spacer()
+                            if let eps = row.eps {
+                                Text("EPS \(String(format: "%.2f", eps))")
+                                    .font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                        CompactKVRow(label: "營業收入", value: displayMoneyYi(row.rev, company: company))
+                        CompactKVRow(label: "經營溢利", value: displayMoneyYi(row.op, company: company))
+                        CompactKVRow(label: "股東應占溢利", value: displayMoneyYi(row.np, company: company))
+                    }
+                    .padding(10)
+                    .background(Color(.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
             }
         }
         .padding(12)
@@ -407,40 +549,44 @@ struct FinancialValuationView: View {
 
     private func balanceSection(_ company: CompanyFinancials) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("資產負債與嚴格淨現金（百萬\(BuybackFormatter.currencyUnitZh(company.tableCurrency))）")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+            if !company.hasStatements {
+                reitNeutralCard(company)
+            } else {
+                Text("資產負債與嚴格淨現金（單位：\(unitSuffix(for: company))）")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
 
-            if company.isFinancial {
-                Text("金融機構不適用淨現金／FCF 口徑。")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.orange)
-                    .padding(.vertical, 6)
-            }
-
-            ForEach(company.balance.reversed()) { row in
-                VStack(spacing: 4) {
-                    HStack {
-                        Text(row.period)
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                        Spacer()
-                        if !company.isFinancial {
-                            Text("淨現金 \(ProFormat.moneyMillions(row.strictNetCash, currency: company.tableCurrency))")
-                                .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundColor((row.strictNetCash ?? 0) >= 0 ? .green : .orange)
-                        }
-                    }
-                    CompactKVRow(label: "自由現金＋短期存款", value: ProFormat.moneyMillions(row.cash, currency: company.tableCurrency))
-                    CompactKVRow(label: "受限制現金（不計淨現金）", value: ProFormat.moneyMillions(row.restrictedCash, currency: company.tableCurrency))
-                    CompactKVRow(
-                        label: "有息負債＋租賃負債",
-                        value: ProFormat.moneyMillions((row.stDebt ?? 0) + (row.ltDebt ?? 0) + (row.leaseDebt ?? 0), currency: company.tableCurrency)
-                    )
-                    CompactKVRow(label: "少數股東權益／總權益", value: "\(ProFormat.moneyMillions(row.mi, currency: company.tableCurrency)) / \(ProFormat.moneyMillions(row.totalEquity, currency: company.tableCurrency))")
+                if company.isFinancial {
+                    Text("金融機構不適用淨現金／FCF 口徑。")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.orange)
+                        .padding(.vertical, 6)
                 }
-                .padding(10)
-                .background(Color(.tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                ForEach(company.balance.reversed()) { row in
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text(row.period)
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                            Spacer()
+                            if !company.isFinancial {
+                                Text("淨現金 \(displayMoneyYi(row.strictNetCash, company: company))")
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .foregroundColor((row.strictNetCash ?? 0) >= 0 ? .green : .orange)
+                            }
+                        }
+                        CompactKVRow(label: "自由現金＋短期存款", value: displayMoneyYi(row.cash, company: company))
+                        CompactKVRow(label: "受限制現金（不計淨現金）", value: displayMoneyYi(row.restrictedCash, company: company))
+                        CompactKVRow(
+                            label: "有息負債＋租賃負債",
+                            value: displayMoneyYi((row.stDebt ?? 0) + (row.ltDebt ?? 0) + (row.leaseDebt ?? 0), company: company)
+                        )
+                        CompactKVRow(label: "少數股東權益／總權益", value: "\(displayMoneyYi(row.mi, company: company)) / \(displayMoneyYi(row.totalEquity, company: company))")
+                    }
+                    .padding(10)
+                    .background(Color(.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
             }
         }
         .padding(12)
@@ -450,44 +596,48 @@ struct FinancialValuationView: View {
 
     private func cashflowSection(_ company: CompanyFinancials) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("現金流量與嚴格 FCF（百萬\(BuybackFormatter.currencyUnitZh(company.tableCurrency))）")
-                .font(.caption.weight(.bold))
-                .foregroundStyle(.secondary)
+            if !company.hasStatements {
+                reitNeutralCard(company)
+            } else {
+                Text("現金流量與嚴格 FCF（單位：\(unitSuffix(for: company))）")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(.secondary)
 
-            if company.isFinancial {
-                Text("金融機構不適用淨現金／FCF 口徑。")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(.orange)
-            } else if !company.cashflow.isEmpty {
-                Chart(company.cashflow) { row in
-                    BarMark(
-                        x: .value("期間", row.period),
-                        y: .value("嚴格 FCF", row.strictFCF ?? 0)
-                    )
-                    .foregroundStyle((row.strictFCF ?? 0) >= 0 ? Color.green.gradient : Color.red.gradient)
-                }
-                .frame(height: 170)
-            }
-
-            ForEach(company.cashflow.reversed()) { row in
-                VStack(spacing: 4) {
-                    HStack {
-                        Text(row.period)
-                            .font(.subheadline.weight(.bold).monospacedDigit())
-                        Spacer()
-                        if !company.isFinancial {
-                            Text("FCF \(ProFormat.moneyMillions(row.strictFCF, currency: company.tableCurrency))")
-                                .font(.caption.weight(.bold).monospacedDigit())
-                                .foregroundColor((row.strictFCF ?? 0) >= 0 ? .green : .red)
-                        }
+                if company.isFinancial {
+                    Text("金融機構不適用淨現金／FCF 口徑。")
+                        .font(.caption.weight(.semibold))
+                        .foregroundColor(.orange)
+                } else if !company.cashflow.isEmpty {
+                    Chart(company.cashflow) { row in
+                        BarMark(
+                            x: .value("期間", row.period),
+                            y: .value("嚴格 FCF", (convertedMillions(row.strictFCF, company: company) ?? 0) / 100.0)
+                        )
+                        .foregroundStyle((row.strictFCF ?? 0) >= 0 ? Color.green.gradient : Color.red.gradient)
                     }
-                    CompactKVRow(label: "經營現金流（CFO）", value: ProFormat.moneyMillions(row.cfo, currency: company.tableCurrency))
-                    CompactKVRow(label: "現金資本開支（Capex）", value: ProFormat.moneyMillions(row.capex, currency: company.tableCurrency))
-                    CompactKVRow(label: "已付股息", value: ProFormat.moneyMillions(row.divPaid, currency: company.tableCurrency))
+                    .frame(height: 170)
                 }
-                .padding(10)
-                .background(Color(.tertiarySystemGroupedBackground))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+                ForEach(company.cashflow.reversed()) { row in
+                    VStack(spacing: 4) {
+                        HStack {
+                            Text(row.period)
+                                .font(.subheadline.weight(.bold).monospacedDigit())
+                            Spacer()
+                            if !company.isFinancial {
+                                Text("FCF \(displayMoneyYi(row.strictFCF, company: company))")
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .foregroundColor((row.strictFCF ?? 0) >= 0 ? .green : .red)
+                            }
+                        }
+                        CompactKVRow(label: "經營現金流（CFO）", value: displayMoneyYi(row.cfo, company: company))
+                        CompactKVRow(label: "現金資本開支（Capex）", value: displayMoneyYi(row.capex, company: company))
+                        CompactKVRow(label: "已付股息", value: displayMoneyYi(row.divPaid, company: company))
+                    }
+                    .padding(10)
+                    .background(Color(.tertiarySystemGroupedBackground))
+                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
             }
         }
         .padding(12)

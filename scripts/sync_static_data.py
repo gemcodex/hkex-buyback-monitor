@@ -170,9 +170,11 @@ def main(
     new_records: List[Dict] = []
     fetched_dates: List[str] = []
     stock_names: Dict[str, str] = {}
+    stock_ids: Dict[str, int] = {}
 
     if not recompute_only:
         stock_names = dict(eng._STOCK_NAME_CACHE.get_names(force_refresh=True))
+        stock_ids = eng._STOCK_NAME_CACHE.get_stock_ids(force_refresh=False)
         if not existing_records:
             # Cold start fallback: pull latest KEEP_DAILY_DATES reports
             dates_to_fetch = eng.find_available_publish_dates(limit=KEEP_DAILY_DATES, max_lookback_days=max_lookback_days)
@@ -211,6 +213,16 @@ def main(
                 new_records.append(rd)
                 if rec.name_matched:
                     stock_names[rec.code] = rec.name_zh
+    else:
+        cs_existing = DATA_DIR / "companies_summary.json"
+        if cs_existing.exists():
+            try:
+                prev_cs = json.loads(cs_existing.read_text(encoding="utf-8"))
+                for c in prev_cs.get("companies") or []:
+                    if c.get("hkex_stock_id") is not None:
+                        stock_ids[str(c["code"]).zfill(5)] = int(c["hkex_stock_id"])
+            except Exception:
+                pass
 
     # Also seed any local daily JSON records that might be newer than history shards
     if not existing_records and not new_records:
@@ -249,6 +261,7 @@ def main(
         fx_updated_at=fx_updated_at,
         latest_publish_date=latest_pub_date,
         change_lookback_days=CHANGE_LOOKBACK_DAYS,
+        stock_ids=stock_ids,
     )
     hi = outputs["history_index"]
 

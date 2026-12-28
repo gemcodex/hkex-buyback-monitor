@@ -1,5 +1,6 @@
 import Charts
 import SwiftUI
+import UIKit
 
 struct BuybackDetailSheet: View {
     let code: String
@@ -13,7 +14,9 @@ struct BuybackDetailSheet: View {
 
     @State private var scenarioMultiple: Double = 12.0
     @State private var scenarioScale: Double = 1.0
+    @State private var showInHKD: Bool = true
     @State private var didInitSliders = false
+    @State private var copiedCodeNotice = false
     @State private var showingPaywall = false
 
     init(record: BuybackRecord, quote: LiveStockQuote? = nil, buybackMcapRatio: Double? = nil) {
@@ -54,6 +57,19 @@ struct BuybackDetailSheet: View {
         BuybackFormatter.currencyUnitZh(record?.currency ?? summary?.lastCurr ?? "HKD")
     }
 
+    private func fxRate(for fin: CompanyFinancials) -> Double {
+        showInHKD ? (proDB.fxToHKD[fin.tableCurrency.uppercased()] ?? 1.0) : 1.0
+    }
+
+    private func unitSuffix(for fin: CompanyFinancials) -> String {
+        showInHKD ? "億港元" : "億\(BuybackFormatter.currencyUnitZh(fin.tableCurrency))"
+    }
+
+    private func displayMoneyYi(_ value: Double?, fin: CompanyFinancials) -> String {
+        guard let value, value.isFinite else { return "—" }
+        return ProFormat.moneyYi(fromMillions: value * fxRate(for: fin), unitSuffix: unitSuffix(for: fin))
+    }
+
     private var liveRows: [(String, String)] {
         if let q = quote {
             let sign = q.changePct >= 0 ? "+" : ""
@@ -61,10 +77,10 @@ struct BuybackDetailSheet: View {
                 String(format: "%.2f bps（%.4f%%）", $0 * 10000.0, $0 * 100.0)
             } ?? "—"
             return [
-                ("即時股價", "\(ProFormat.quotePrice(q.price, currency: q.currency)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"),
+                ("即時股價", "\(ProFormat.currencyCodePrefix(q.currency))\(BuybackFormatter.formatPrice(q.price)) (\(sign)\(String(format: "%.2f%%", q.changePct)))"),
                 ("即時總市值", BuybackFormatter.formatMktCapYi(q.totalMktCapYi, currency: q.currency)),
                 ("港股流通市值", BuybackFormatter.formatMktCapYi(q.hkMktCapYi, currency: q.currency)),
-                ("當日回購佔即時總市值", ratioStr),
+                ("當日回購佔現時總市值", ratioStr),
                 ("報價更新時間", q.quoteTime),
             ]
         }
@@ -81,6 +97,7 @@ struct BuybackDetailSheet: View {
 
     private var recordRows: [(String, String)] {
         guard let record else { return [] }
+        let lo = record.lowPrice ?? record.highPrice
         let cumSharesDisplay: String
         if let n = record.cumulativeSharesInt {
             cumSharesDisplay = "\(BuybackFormatter.formatInt(n)) 股"
@@ -89,7 +106,7 @@ struct BuybackDetailSheet: View {
         } else {
             cumSharesDisplay = "—"
         }
-        let vwapDisplay = record.vwap.map { String(format: "%.4f %@", $0, unit) } ?? "—"
+        let vwapDisplay = record.vwap.map { String(format: "%@%.4f", ProFormat.currencyCodePrefix(record.currency), $0) } ?? "—"
 
         return [
             ("五位文字股號", record.code),
@@ -98,10 +115,10 @@ struct BuybackDetailSheet: View {
             ("交易日期", record.tradingDateISO),
             ("證券類別", record.secType),
             ("累計比例", BuybackFormatter.formatPct(record.cumulativePct)),
-            ("原幣總代價（整數）", "\(BuybackFormatter.formatRoundedAmount(record.aggregatePrice)) \(unit)"),
+            ("原幣總代價（整數）", "\(ProFormat.currencyCodePrefix(record.currency))\(BuybackFormatter.formatRoundedAmount(record.aggregatePrice)) \(unit)"),
             ("回購股數", "\(BuybackFormatter.formatInt(record.shares)) 股"),
-            ("最高價", "\(BuybackFormatter.formatPrice(record.highPrice)) \(unit)"),
-            ("最低價", "\(BuybackFormatter.formatPrice(record.lowPrice)) \(unit)"),
+            ("最高價", record.highPrice.map { "\(ProFormat.currencyCodePrefix(record.currency))\(BuybackFormatter.formatPrice($0))" } ?? "—"),
+            ("最低價", lo.map { "\(ProFormat.currencyCodePrefix(record.currency))\(BuybackFormatter.formatPrice($0))" } ?? "—"),
             ("推算均價（VWAP）", vwapDisplay),
             ("幣種", record.currency),
             ("回購方式", record.method),
@@ -112,10 +129,11 @@ struct BuybackDetailSheet: View {
     }
 
     private var chartPoints: [BuybackChartPoint] {
-        // Group by trading date (when <= 45 rows) or month for clean mobile legibility and unique IDs
-        let useDaily = historyRows.count <= 45
+        let hkRows = historyRows.filter { !$0.isAShare }
+        let srcRows = hkRows.isEmpty ? historyRows : hkRows
+        let useDaily = srcRows.count <= 45
         var grouped: [String: (amt: Double, shares: Int)] = [:]
-        for r in historyRows {
+        for r in srcRows {
             let key = useDaily ? r.tradingDate : String(r.tradingDate.prefix(7))
             var cur = grouped[key] ?? (0, 0)
             cur.amt += r.amountHKD
@@ -135,7 +153,7 @@ struct BuybackDetailSheet: View {
     var body: some View {
         NavigationStack {
             List {
-                // Quick HKEXnews link & summary header
+                // Quick verified HKEX links & summary header
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -158,11 +176,35 @@ struct BuybackDetailSheet: View {
                                 .font(.caption)
                                 .foregroundStyle(.secondary)
                         }
+                        if let s = summary {
+                            MarketScopeBadge(
+                                marketScope: s.marketScope,
+                                hasPriceBreak: s.hasPriceBreak,
+                                isDelisted: financials?.isDelisted ?? false
+                            )
+                        }
                     }
 
-                    Link(destination: ProFormat.hkexSearchURL(code: code)) {
-                        Label("一鍵開啟港交所官方披露易公告", systemImage: "safari.fill")
+                    Link(destination: ProFormat.hkexQuoteURL(code: code)) {
+                        Label("港交所即時報價與市況（\(code)）", systemImage: "chart.xyaxis.line")
                             .font(.subheadline.weight(.semibold))
+                    }
+                    Link(destination: ProFormat.hkexLatestSrrptURL(publishDate: record?.publishDate ?? proDB.historyIndex?.latestPublishDate)) {
+                        Label("下載最新 SRRPT 官方回購日報（.xls）", systemImage: "doc.richtext")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Link(destination: ProFormat.hkexSearchURL(code: code)) {
+                        Label("開啟披露易公告搜尋（先複製股號）", systemImage: "safari.fill")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    Button {
+                        UIPasteboard.general.string = code
+                        copiedCodeNotice = true
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    } label: {
+                        Label(copiedCodeNotice ? "已複製股號 \(code) 至剪貼簿" : "複製股號 \(code)（方便貼入披露易）", systemImage: copiedCodeNotice ? "checkmark.circle.fill" : "doc.on.doc")
+                            .font(.caption.weight(.semibold))
+                            .foregroundColor(copiedCodeNotice ? .green : Color("AccentColor"))
                     }
                 }
 
@@ -174,7 +216,7 @@ struct BuybackDetailSheet: View {
                 }
 
                 // 2024-present Buyback History Chart
-                Section("2024 至今股份回購趨勢（百萬港元 / VWAP）") {
+                Section(summary?.marketScope == "A_ONLY" ? "2024 至今 A 股回購趨勢（折合百萬港元）" : "2024 至今港股回購趨勢（百萬港元 / VWAP）") {
                     if !chartPoints.isEmpty {
                         Chart {
                             ForEach(chartPoints) { pt in
@@ -192,7 +234,7 @@ struct BuybackDetailSheet: View {
                         .padding(.vertical, 4)
 
                         let vwapPts = chartPoints.filter { $0.vwap != nil }
-                        if vwapPts.count >= 2 {
+                        if vwapPts.count >= 2 && !(summary?.hasPriceBreak ?? false) {
                             Chart(vwapPts) { pt in
                                 LineMark(
                                     x: .value("日期", pt.label),
@@ -215,9 +257,35 @@ struct BuybackDetailSheet: View {
 
                     if let s = summary {
                         CompactKVRow(label: "2024 至今累計回購（HKD）", value: ProFormat.moneyHKD(s.amountAllHKD))
-                        CompactKVRow(label: "回購交易日數", value: "\(s.daysAll) 日（近60日 \(s.days60d) 日）")
-                        CompactKVRow(label: "全期平均回購價（HKD）", value: s.vwapAllHKD.map { BuybackFormatter.formatPrice($0) + " 港元" } ?? "—")
-                        CompactKVRow(label: "最新授權累計比例", value: ProFormat.ratioPct(s.latestCumPct, decimals: 4))
+                        CompactKVRow(label: "回購交易日數", value: "\(s.daysAll) 日（港股 \(s.hkDaysAll) 日 / 近5日 \(s.days5d) 日）")
+                        if s.marketScope == "A_ONLY" {
+                            CompactKVRow(label: "A 股均價（RMB）", value: s.aVwapRMB.map { "RMB \(BuybackFormatter.formatPrice($0))" } ?? "—")
+                            Text("此股份僅披露 A 股回購，不計入港股 HKD 折讓計算。")
+                                .font(.caption2)
+                                .foregroundColor(.orange)
+                        } else {
+                            CompactKVRow(label: "全期港股回購均價（HKD）", value: s.hkVwapAllHKD.map { BuybackFormatter.formatPrice($0) + " 港元" } ?? "—")
+                            CompactKVRow(label: "2026 港股回購均價（HKD）", value: s.hkDays2026 > 0 ? (s.hkVwap2026HKD.map { BuybackFormatter.formatPrice($0) + " 港元" } ?? "—") : "2026 暫無港股回購")
+                            if let aVwap = s.aVwapRMB {
+                                CompactKVRow(label: "A 股部分均價（RMB）", value: "RMB \(BuybackFormatter.formatPrice(aVwap))")
+                            }
+                            if s.hasPriceBreak {
+                                Text("偵測到跨期成交價斷層（疑似拆合股／除權），已停用自動折讓篩選以免誤判。")
+                                    .font(.caption2)
+                                    .foregroundColor(.orange)
+                            }
+                        }
+                        if let cum = s.latestCumPct {
+                            VStack(alignment: .leading, spacing: 6) {
+                                CompactKVRow(label: "最新授權累計比例", value: ProFormat.ratioPct(cum, decimals: 4))
+                                MandateGaugeBar(cumPct: cum)
+                                if cum > 0.10 {
+                                    Text("註：累計比例逾 10% 多屬港交所跨年度股東週年大會（AGM）授權邊界調整或特別授權所致，建議核對最新翌日披露報表。")
+                                        .font(.caption2)
+                                        .foregroundColor(.orange)
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -254,6 +322,14 @@ struct BuybackDetailSheet: View {
             .navigationTitle("\(code) \(displayNameZh)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        proDB.toggleWatchlist(code)
+                    } label: {
+                        Image(systemName: proDB.isWatched(code) ? "star.fill" : "star")
+                            .foregroundColor(proDB.isWatched(code) ? .orange : .secondary)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                 }
@@ -275,7 +351,14 @@ struct BuybackDetailSheet: View {
     private func financialsSection(_ fin: CompanyFinancials) -> some View {
         // Red lines & after-tax yield
         Section("紅線核查與稅後股東回報（\(fin.secTypeZh)）") {
-            if fin.redLines.isEmpty {
+            if !fin.hasStatements {
+                Label(
+                    fin.isReit ? "房託基金（REIT）暫無標準三表，不適用紅線核查" : "暫無標準五年三表，不執行紅線核查",
+                    systemImage: "info.circle.fill"
+                )
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+            } else if fin.redLines.isEmpty {
                 Label("未觸發 4 大財務紅線", systemImage: "checkmark.shield.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundColor(.green)
@@ -288,6 +371,7 @@ struct BuybackDetailSheet: View {
             }
 
             if let val = fin.valuation {
+                CompactKVRow(label: "財報原幣口徑", value: fin.currLabel)
                 CompactKVRow(label: "稅前股息率", value: ProFormat.pct(val.divYieldPretax))
                 CompactKVRow(label: "股息預扣稅（香港直接持有）", value: "\(Int((fin.divTaxRate * 100).rounded()))%")
                 CompactKVRow(label: "稅後股息率", value: ProFormat.pct(val.divYieldAftertax))
@@ -301,8 +385,17 @@ struct BuybackDetailSheet: View {
         }
 
         // 5Y FCF Chart
-        Section("5 年嚴格自由現金流（FCF・百萬\(BuybackFormatter.currencyUnitZh(fin.tableCurrency))）") {
-            if fin.isFinancial {
+        Section("5 年嚴格自由現金流（單位：\(unitSuffix(for: fin))）") {
+            Button(showInHKD ? "切換為原幣（\(fin.currLabel)）" : "切換為折合億港元（預設）") {
+                showInHKD.toggle()
+            }
+            .font(.caption.weight(.semibold))
+
+            if !fin.hasStatements {
+                Text("此標的屬 REIT 或特殊架構，暫無標準 IFRS 三表，建議核對港交所官方年度業績之可分派收入（DPU）。")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if fin.isFinancial {
                 Text("金融機構不適用淨現金／FCF 口徑。")
                     .font(.caption.weight(.semibold))
                     .foregroundColor(.orange)
@@ -310,7 +403,7 @@ struct BuybackDetailSheet: View {
                 Chart(fin.cashflow) { row in
                     BarMark(
                         x: .value("期間", row.period),
-                        y: .value("FCF", row.strictFCF ?? 0)
+                        y: .value("FCF", ((row.strictFCF ?? 0) * fxRate(for: fin)) / 100.0)
                     )
                     .foregroundStyle((row.strictFCF ?? 0) >= 0 ? Color.green.gradient : Color.red.gradient)
                 }
@@ -319,42 +412,44 @@ struct BuybackDetailSheet: View {
 
                 CompactKVRow(
                     label: "最新嚴格淨現金",
-                    value: ProFormat.moneyMillions(fin.latestStrictNetCash, currency: fin.tableCurrency),
+                    value: displayMoneyYi(fin.latestStrictNetCash, fin: fin),
                     valueColor: (fin.latestStrictNetCash ?? 0) >= 0 ? .green : .orange
                 )
                 CompactKVRow(
                     label: "最新年度嚴格 FCF",
-                    value: ProFormat.moneyMillions(fin.latestAnnualFCF, currency: fin.tableCurrency)
+                    value: displayMoneyYi(fin.latestAnnualFCF, fin: fin)
                 )
             }
         }
 
         // Compact 5Y 3-statement snapshot
-        Section("5 年三表精簡摘要（百萬\(BuybackFormatter.currencyUnitZh(fin.tableCurrency))）") {
-            ForEach(fin.income.suffix(5).reversed()) { inc in
-                let bal = fin.balance.first { $0.period == inc.period }
-                let cf = fin.cashflow.first { $0.period == inc.period }
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(inc.period)
-                        .font(.caption.weight(.bold).monospacedDigit())
-                    HStack {
-                        Text("營收 \(ProFormat.moneyMillions(inc.rev, currency: fin.tableCurrency))")
-                        Spacer()
-                        Text("淨利 \(ProFormat.moneyMillions(inc.np, currency: fin.tableCurrency))")
-                    }
-                    .font(.caption2.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    if !fin.isFinancial {
+        if fin.hasStatements {
+            Section("5 年三表精簡摘要（單位：\(unitSuffix(for: fin))）") {
+                ForEach(fin.income.suffix(5).reversed()) { inc in
+                    let bal = fin.balance.first { $0.period == inc.period }
+                    let cf = fin.cashflow.first { $0.period == inc.period }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(inc.period)
+                            .font(.caption.weight(.bold).monospacedDigit())
                         HStack {
-                            Text("淨現金 \(ProFormat.moneyMillions(bal?.strictNetCash, currency: fin.tableCurrency))")
+                            Text("營收 \(displayMoneyYi(inc.rev, fin: fin))")
                             Spacer()
-                            Text("FCF \(ProFormat.moneyMillions(cf?.strictFCF, currency: fin.tableCurrency))")
+                            Text("淨利 \(displayMoneyYi(inc.np, fin: fin))")
                         }
                         .font(.caption2.monospacedDigit())
                         .foregroundStyle(.secondary)
+                        if !fin.isFinancial {
+                            HStack {
+                                Text("淨現金 \(displayMoneyYi(bal?.strictNetCash, fin: fin))")
+                                Spacer()
+                                Text("FCF \(displayMoneyYi(cf?.strictFCF, fin: fin))")
+                            }
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                        }
                     }
+                    .padding(.vertical, 2)
                 }
-                .padding(.vertical, 2)
             }
         }
 
@@ -365,7 +460,7 @@ struct BuybackDetailSheet: View {
                 guard let sp = simPrice, let p = val.priceHKD, p > 0 else { return nil }
                 return (sp - p) / p * 100.0
             }()
-            Section("三情景估值滑桿（\(val.anchorMetric ?? "3年均値")）") {
+            Section("三情景估值滑桿（\(val.anchorMetric ?? "3年均值")）") {
                 HStack {
                     Text("悲觀 \(val.bearTargetHKD.map { BuybackFormatter.formatPrice($0) } ?? "—")")
                         .font(.caption2.weight(.semibold))
@@ -407,6 +502,12 @@ struct BuybackDetailSheet: View {
                     value: "\(ProFormat.priceHKD(simPrice))\(upside.map { " (\($0 >= 0 ? "+" : "")\(String(format: "%.1f%%", $0)))" } ?? "")",
                     valueColor: (upside ?? 0) >= 0 ? .green : .red
                 )
+
+                Button("重設預設倍數") {
+                    scenarioMultiple = val.baseMultiple
+                    scenarioScale = 1.0
+                }
+                .font(.caption.weight(.semibold))
             }
         }
     }

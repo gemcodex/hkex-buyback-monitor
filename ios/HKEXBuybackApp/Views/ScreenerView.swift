@@ -8,6 +8,8 @@ struct ScreenerView: View {
     @State private var selectedWindow: ScreenerWindow = .all2024
     @State private var selectedPreset: ScreenerPreset = .none
     @State private var sortOption: ScreenerSortOption = .amountDesc
+    @State private var watchlistOnly: Bool = false
+    @State private var minMcap20Yi: Bool = false
     @State private var excludeRedLines: Bool = false
     @State private var positiveFCFOnly: Bool = false
     @State private var cancelOnly: Bool = false
@@ -20,52 +22,69 @@ struct ScreenerView: View {
     @State private var exportError: String?
 
     private func discountPct(for c: CompanySummary) -> Double? {
-        guard let vwap = c.vwapAllHKD, vwap > 0,
-              let price = proDB.financialsByCode[c.code]?.valuation?.priceHKD, price > 0 else { return nil }
+        let fin = proDB.financialsByCode[c.code]
+        guard c.marketScope != "A_ONLY",
+              !c.hasPriceBreak,
+              !(fin?.isDelisted ?? false),
+              let vwap = c.hkVwap(for: selectedWindow), vwap > 0,
+              let price = fin?.valuation?.priceHKD, price > 0 else { return nil }
         return (price - vwap) / vwap * 100.0
     }
 
     private var filteredCompanies: [CompanySummary] {
-        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let stripped = q.drop(while: { $0 == "0" })
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
 
         var items = proDB.companies.filter { c in
-            // Window filter (must have activity in selected window unless searching directly)
             if q.isEmpty && c.amount(for: selectedWindow) <= 0 && selectedPreset != .near10PctCap {
                 return false
             }
 
-            if !q.isEmpty {
-                let match = c.code.contains(q)
-                    || (!stripped.isEmpty && c.code.drop(while: { $0 == "0" }).contains(stripped))
-                    || c.nameZh.lowercased().contains(q)
-                    || c.companyEn.lowercased().contains(q)
-                if !match { return false }
+            if watchlistOnly && !proDB.isWatched(c.code) {
+                return false
+            }
+
+            if !q.isEmpty && !ProSearchNormalizer.matches(
+                query: q,
+                code: c.code,
+                nameZh: c.nameZh,
+                companyEn: c.companyEn
+            ) {
+                return false
             }
 
             let fin = proDB.financialsByCode[c.code]
             let val = fin?.valuation
+            let isDelisted = fin?.isDelisted ?? false
+
+            if minMcap20Yi && q.isEmpty {
+                guard let mcap = val?.ahMcapHKD, mcap >= 2_000_000_000.0 else { return false }
+            }
 
             // Preset chips
             switch selectedPreset {
             case .none:
                 break
             case .discountToVWAP:
-                guard let disc = discountPct(for: c), disc <= -5.0 else { return false }
+                guard c.hkDays(for: selectedWindow) >= 2,
+                      let disc = discountPct(for: c),
+                      disc >= -45.0 && disc < 0.0 else { return false }
             case .totalYield8:
-                guard let y = val?.totalYieldAftertax, y >= 8.0 else { return false }
+                guard !isDelisted,
+                      let y = val?.totalYieldAftertax, y >= 8.0,
+                      let bb = val?.buybackYieldTTM, bb >= 0.5 else { return false }
             case .netCashPosFCF:
-                guard let fin, !fin.isFinancial,
+                guard let fin, !fin.isFinancial, fin.hasStatements, fin.redLines.isEmpty,
                       let nc = fin.latestStrictNetCash, nc > 0,
                       let fcf = fin.latestAnnualFCF, fcf > 0 else { return false }
             case .near10PctCap:
-                guard let cum = c.latestCumPct, cum >= 0.06 else { return false }
+                guard let cum = c.latestCumPct, cum >= 0.05,
+                      (c.cancelRatio ?? 0.0) >= 0.95 else { return false }
             }
 
             // Advanced filters
             if excludeRedLines, let fin, !fin.redLines.isEmpty { return false }
             if positiveFCFOnly {
-                guard let fin, !fin.isFinancial, let fcf = fin.latestAnnualFCF, fcf > 0 else { return false }
+                guard let fin, !fin.isFinancial, fin.hasStatements, let fcf = fin.latestAnnualFCF, fcf > 0 else { return false }
             }
             if cancelOnly && !c.isMostlyCancelled { return false }
             if minAmountYi > 0 && c.amount(for: selectedWindow) < minAmountYi * 100_000_000.0 { return false }
@@ -105,7 +124,7 @@ struct ScreenerView: View {
                     if !subscription.isProUnlocked {
                         ProLockedBanner(
                             title: "解鎖機構級多維回購篩選器",
-                            subtitle: "結合 2024–至今歷史回購金額、均價折讓、嚴格淨現金、FCF 及稅後總回報率快速選股，支援一鍵匯出 CSV。",
+                            subtitle: "結合 2024–至今歷史回購金額、純港股均價折讓、嚴格淨現金、FCF 及稅後總回報率快速選股，支援一鍵匯出 CSV。",
                             onUpgrade: { showingPaywall = true }
                         )
                     }
@@ -151,7 +170,11 @@ struct ScreenerView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        showingFilters = true
+                        if subscription.isProUnlocked {
+                            showingFilters = true
+                        } else {
+                            showingPaywall = true
+                        }
                     } label: {
                         Label("條件", systemImage: hasCustomFilters ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                     }
@@ -198,7 +221,7 @@ struct ScreenerView: View {
     }
 
     private var hasCustomFilters: Bool {
-        excludeRedLines || positiveFCFOnly || cancelOnly || minAmountYi > 0 || minTotalYieldPct > 0
+        excludeRedLines || positiveFCFOnly || cancelOnly || minAmountYi > 0 || minTotalYieldPct > 0 || watchlistOnly || minMcap20Yi
     }
 
     private var searchAndSortRow: some View {
@@ -206,7 +229,7 @@ struct ScreenerView: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("股號／繁中／英文名稱", text: $searchText)
+                TextField("股號／繁簡中文／英文名稱", text: $searchText)
                     .textInputAutocapitalization(.never)
                     .disableAutocorrection(true)
                 if !searchText.isEmpty {
@@ -240,24 +263,78 @@ struct ScreenerView: View {
     }
 
     private var windowPicker: some View {
-        Picker("時間窗口", selection: $selectedWindow) {
-            ForEach(ScreenerWindow.allCases) { win in
-                Text(win.rawValue).tag(win)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(ScreenerWindow.allCases) { win in
+                    let active = selectedWindow == win
+                    Button {
+                        selectedWindow = win
+                    } label: {
+                        Text(win.rawValue)
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 11)
+                            .padding(.vertical, 6)
+                            .background(active ? Color("AccentColor") : Color(.secondarySystemGroupedBackground))
+                            .foregroundColor(active ? .white : .primary)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
-        .pickerStyle(.segmented)
     }
 
     private var presetChipsRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 7) {
+                Button {
+                    watchlistOnly.toggle()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: watchlistOnly ? "star.fill" : "star")
+                        Text("自選")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(watchlistOnly ? Color.orange : Color(.secondarySystemGroupedBackground))
+                    .foregroundColor(watchlistOnly ? .white : .primary)
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
+                Button {
+                    minMcap20Yi.toggle()
+                } label: {
+                    Text("市值 ≥20億")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(minMcap20Yi ? Color.blue : Color(.secondarySystemGroupedBackground))
+                        .foregroundColor(minMcap20Yi ? .white : .primary)
+                        .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
+
                 ForEach(ScreenerPreset.allCases) { preset in
                     let active = selectedPreset == preset
                     Button {
                         if preset != .none && !subscription.isProUnlocked {
                             showingPaywall = true
+                        } else if active && preset != .none {
+                            selectedPreset = .none
+                            sortOption = .amountDesc
                         } else {
                             selectedPreset = preset
+                            if preset == .none {
+                                sortOption = .amountDesc
+                            } else if preset == .discountToVWAP {
+                                sortOption = .discountDesc
+                            } else if preset == .totalYield8 {
+                                sortOption = .totalYieldDesc
+                            } else if preset == .near10PctCap {
+                                sortOption = .cumPctDesc
+                            }
                         }
                     } label: {
                         Text(preset.rawValue)
@@ -279,12 +356,16 @@ struct ScreenerView: View {
             if hasCustomFilters {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
+                        if watchlistOnly { TagPill(text: "僅自選股", color: .orange) }
+                        if minMcap20Yi { TagPill(text: "市值 ≥ 20 億港元", color: .blue) }
                         if excludeRedLines { TagPill(text: "已排除紅線", color: .red) }
                         if positiveFCFOnly { TagPill(text: "僅正 FCF", color: .green) }
                         if cancelOnly { TagPill(text: "僅擬註銷為主", color: .blue) }
                         if minAmountYi > 0 { TagPill(text: "金額 ≥ \(String(format: "%.1f", minAmountYi)) 億港元", color: .orange) }
                         if minTotalYieldPct > 0 { TagPill(text: "稅後總回報 ≥ \(String(format: "%.1f%%", minTotalYieldPct))", color: .purple) }
                         Button("清除") {
+                            watchlistOnly = false
+                            minMcap20Yi = false
                             excludeRedLines = false
                             positiveFCFOnly = false
                             cancelOnly = false
@@ -302,6 +383,8 @@ struct ScreenerView: View {
         let fin = proDB.financialsByCode[company.code]
         let val = fin?.valuation
         let disc = discountPct(for: company)
+        let winVwap = company.hkVwap(for: selectedWindow)
+        let watched = proDB.isWatched(company.code)
 
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
@@ -317,17 +400,32 @@ struct ScreenerView: View {
                         Text(company.nameZh)
                             .font(.subheadline.weight(.bold))
                             .lineLimit(1)
+                        Button {
+                            proDB.toggleWatchlist(company.code)
+                        } label: {
+                            Image(systemName: watched ? "star.fill" : "star")
+                                .font(.caption)
+                                .foregroundColor(watched ? .orange : .secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    HStack(spacing: 5) {
-                        TagPill(text: "\(company.days(for: selectedWindow)) 日", color: .secondary)
-                        if company.activeStreak >= 2 {
-                            TagPill(text: "連買 \(company.activeStreak) 日", color: .blue)
-                        }
-                        if company.isMostlyCancelled {
-                            TagPill(text: "擬註銷", color: .green)
-                        }
-                        if let red = fin?.redLines.first {
-                            RedLineChip(label: red)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 5) {
+                            TagPill(text: "\(company.days(for: selectedWindow)) 日", color: .secondary)
+                            if company.activeStreak >= 2 {
+                                TagPill(text: "連買 \(company.activeStreak) 日", color: .blue)
+                            }
+                            if company.isMostlyCancelled {
+                                TagPill(text: "擬註銷", color: .green)
+                            }
+                            MarketScopeBadge(
+                                marketScope: company.marketScope,
+                                hasPriceBreak: company.hasPriceBreak,
+                                isDelisted: fin?.isDelisted ?? false
+                            )
+                            if let red = fin?.redLines.first {
+                                RedLineChip(label: red)
+                            }
                         }
                     }
                 }
@@ -341,10 +439,17 @@ struct ScreenerView: View {
                 }
             }
 
+            MandateGaugeBar(cumPct: company.latestCumPct)
+
             HStack(spacing: 0) {
                 miniStat("現價", val?.priceHKD.map { BuybackFormatter.formatPrice($0) + " 港元" } ?? "—")
                 Spacer()
-                miniStat("全期均價", company.vwapAllHKD.map { BuybackFormatter.formatPrice($0) } ?? "—")
+                miniStat(
+                    "港股均價",
+                    company.marketScope == "A_ONLY"
+                        ? "僅A股"
+                        : (winVwap.map { BuybackFormatter.formatPrice($0) } ?? "—")
+                )
                 Spacer()
                 miniStat(
                     "較均價",

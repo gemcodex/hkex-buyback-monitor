@@ -821,8 +821,9 @@ def compute_valuation(
         if div_yield_pretax is not None else None
     )
     buyback_yield_ttm = None
-    if amount_ttm_hkd is not None and amount_ttm_hkd > 0 and ah_mcap_hkd and ah_mcap_hkd > 0:
-        buyback_yield_ttm = round((amount_ttm_hkd / ah_mcap_hkd) * 100.0, 2)
+    if ah_mcap_hkd and ah_mcap_hkd > 0:
+        amt_ttm_val = max(0.0, float(amount_ttm_hkd or 0.0))
+        buyback_yield_ttm = round((amt_ttm_val / ah_mcap_hkd) * 100.0, 2)
 
     total_yield_aftertax = None
     if div_yield_aftertax is not None or buyback_yield_ttm is not None:
@@ -855,6 +856,9 @@ def compute_valuation(
     net_cash_mcap_pct = None
     if strict_nc_hkd is not None and ah_mcap_hkd and ah_mcap_hkd > 0:
         net_cash_mcap_pct = round((strict_nc_hkd / ah_mcap_hkd) * 100.0, 2)
+
+    is_special_div_suspect = bool(div_yield_pretax is not None and div_yield_pretax >= 15.0)
+    is_extreme_fcf_outlier = bool(fcf_yield_pct is not None and abs(fcf_yield_pct) > 100.0)
 
     # Bear / Base / Bull scenarios (HKD per share)
     annual_fcfs = stats.get("raw_annual_fcf") or []
@@ -912,11 +916,23 @@ def compute_valuation(
         "div_yield_aftertax": div_yield_aftertax,
         "buyback_yield_ttm": buyback_yield_ttm,
         "total_yield_aftertax": total_yield_aftertax,
+        "is_special_div_suspect": True if is_special_div_suspect else None,
+        "is_extreme_fcf_outlier": True if is_extreme_fcf_outlier else None,
         "issued_shares": round(issued_shares, 0) if issued_shares is not None else None,
         "strict_net_cash_hkd": round(strict_nc_hkd, 0) if strict_nc_hkd is not None else None,
         "strict_fcf_hkd": round(strict_fcf_hkd, 0) if strict_fcf_hkd is not None else None,
         "scenarios": scenarios if scenarios else None,
     })
+
+
+def _make_curr_label(table_currency: str, sec_type_zh: str) -> str:
+    if table_currency == "RMB":
+        return "人民幣折算口徑" if sec_type_zh == "非H股" else "人民幣 (RMB)"
+    if table_currency == "HKD":
+        return "港元 (HKD)"
+    if table_currency == "USD":
+        return "美元 (USD)"
+    return table_currency or "港元 (HKD)"
 
 
 def load_code_universe(codes_file: Path, anchor_test: bool) -> list[dict[str, Any]]:
@@ -927,6 +943,7 @@ def load_code_universe(codes_file: Path, anchor_test: bool) -> list[dict[str, An
                 "name_zh": ANCHOR_NAMES_ZH.get(c, c),
                 "amount_ttm_hkd": None,
                 "amount_all_hkd": None,
+                "is_active_hkex": True,
             }
             for c in ANCHOR_CODES
         ]
@@ -960,6 +977,7 @@ def load_code_universe(codes_file: Path, anchor_test: bool) -> list[dict[str, An
             "company_en": str(item.get("company_en") or "").strip(),
             "amount_ttm_hkd": safe_float(item.get("amount_ttm_hkd")),
             "amount_all_hkd": safe_float(item.get("amount_all_hkd")),
+            "is_active_hkex": bool(item.get("is_active_hkex", True)),
         }
     print(f"[input] Loaded {len(dedup)} unique stock codes from {src}", flush=True)
     return [dedup[k] for k in sorted(dedup.keys())]
@@ -973,6 +991,9 @@ def main() -> None:
     parser.add_argument("--incremental", action="store_true", help="Keep existing 5Y statements; only fetch missing codes & refresh live quotes/valuations.")
     parser.add_argument("--workers", type=int, default=6)
     args = parser.parse_args()
+
+    sys.path.insert(0, str(ROOT / "pwa" / "backend"))
+    import history_engine as hist_mod
 
     t_start = time.time()
     universe = load_code_universe(args.codes_file, args.anchor_test)
@@ -1018,11 +1039,13 @@ def main() -> None:
         quote = quotes.get(code) or {}
         if quote.get("price_hkd"):
             with_quote += 1
+        is_delisted = bool(not quote.get("price_hkd") and not umeta.get("is_active_hkex", True))
 
         if code not in codes_to_fetch and code in existing_companies:
             # Incremental reuse of statements + metadata, refresh valuation with live quote/FX/TTM buyback
             prev = dict(existing_companies[code])
-            name_zh = umeta.get("name_zh") or prev.get("name_zh") or code
+            raw_name = umeta.get("name_zh") or prev.get("name_zh") or code
+            name_zh = hist_mod.DELISTED_NAME_OVERRIDES_ZH.get(code, hist_mod.to_hk_traditional(raw_name))
             org_type = prev.get("org_type") or "一般企業"
             is_financial = bool(prev.get("is_financial", org_type in FINANCIAL_ORGS))
             table_currency = prev.get("curr") or prev.get("table_currency") or "HKD"
@@ -1030,7 +1053,9 @@ def main() -> None:
             i_rows = prev.get("i") or []
             b_rows = prev.get("b") or []
             c_rows = prev.get("c") or []
-            red_lines = prev.get("red_lines") or []
+            has_statements = bool(i_rows or b_rows or c_rows)
+            red_lines = (prev.get("red_lines") or []) if has_statements else []
+
             prev_val = prev.get("val") or {}
 
             # Reconstruct stats from stored millions arrays for valuation refresh
@@ -1059,12 +1084,17 @@ def main() -> None:
                 stats=stats,
                 amount_ttm_hkd=umeta.get("amount_ttm_hkd"),
             )
+            is_reit = bool(not has_statements and ("房" in name_zh or "信託" in name_zh or "REIT" in (umeta.get("company_en") or "").upper()))
             entry = {
                 "code": code,
                 "name_zh": name_zh,
                 "org_type": org_type,
                 "is_financial": is_financial,
+                "is_reit": is_reit,
+                "has_statements": has_statements,
+                "is_delisted": is_delisted,
                 "curr": table_currency,
+                "curr_label": _make_curr_label(table_currency, sec_type_zh),
                 "sec_type_zh": sec_type_zh,
                 "div_tax_rate": val.get("div_tax_rate", 0.0),
                 "red_lines": red_lines,
@@ -1107,7 +1137,8 @@ def main() -> None:
                 cf_map=cf_map,
                 is_financial=is_financial,
             )
-            red_lines = compute_red_lines(is_financial, stats)
+            has_statements = bool(i_rows or b_rows or c_rows)
+            red_lines = compute_red_lines(is_financial, stats) if has_statements else []
             val = compute_valuation(
                 quote=quote,
                 latest_mi=latest_mi,
@@ -1119,21 +1150,27 @@ def main() -> None:
                 amount_ttm_hkd=umeta.get("amount_ttm_hkd"),
             )
 
-            # Prefer official HKEX Traditional Chinese name, then EastMoney, then Tencent
-            name_zh = (
+            # Prefer official HKEX Traditional Chinese name, then EastMoney (S2T), then Tencent (S2T)
+            raw_name = (
                 umeta.get("name_zh")
                 or str((latest_mi or {}).get("SECURITY_NAME_ABBR") or "").strip()
                 or str(sec_info.get("SECURITY_NAME_ABBR") or "").strip()
                 or quote.get("name_qt")
                 or code
             )
+            name_zh = hist_mod.DELISTED_NAME_OVERRIDES_ZH.get(code, hist_mod.to_hk_traditional(raw_name))
+            is_reit = bool(not has_statements and ("房" in name_zh or "信託" in name_zh or "REIT" in (umeta.get("company_en") or "").upper()))
 
             entry = {
                 "code": code,
                 "name_zh": name_zh,
                 "org_type": org_type,
                 "is_financial": is_financial,
+                "is_reit": is_reit,
+                "has_statements": has_statements,
+                "is_delisted": is_delisted,
                 "curr": table_currency,
+                "curr_label": _make_curr_label(table_currency, sec_type_zh),
                 "sec_type_zh": sec_type_zh,
                 "div_tax_rate": val.get("div_tax_rate", 0.0),
                 "red_lines": red_lines,
