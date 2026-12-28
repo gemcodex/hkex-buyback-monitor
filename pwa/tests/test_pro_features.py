@@ -201,6 +201,10 @@ def test_v21_data_and_ui_invariants() -> None:
     assert len(pulse.get("monthly_totals", [])) >= 30, len(pulse.get("monthly_totals", []))
     assert len(pulse.get("top_2026", [])) >= 10
     assert len(pulse.get("top_all", [])) >= 10
+    assert "amount_hkd" in pulse["yearly_totals"][0] and "trading_days" in pulse["yearly_totals"][0]
+    assert "amount_hkd" in pulse["monthly_totals"][0]
+    app_js = (ROOT / "pwa" / "public" / "app.js").read_text(encoding="utf-8")
+    assert "total_amount_hkd" not in app_js and "y.trading_dates" not in app_js
 
     comp_data = json.loads((DATA_DIR / "companies_summary.json").read_text(encoding="utf-8"))
     comps = {c["code"]: c for c in comp_data["companies"]}

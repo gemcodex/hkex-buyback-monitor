@@ -145,6 +145,7 @@ struct YearlyPulseItem: Codable, Identifiable, Hashable {
         case year, companies
         case amountHKD = "amount_hkd"
         case totalAmountHKD = "total_amount_hkd"
+        case tradingDays = "trading_days"
         case tradingDates = "trading_dates"
     }
 
@@ -153,7 +154,7 @@ struct YearlyPulseItem: Codable, Identifiable, Hashable {
         year = c.decodeLossyInt(forKey: .year) ?? 0
         amountHKD = c.decodeLossyDouble(forKey: .amountHKD) ?? c.decodeLossyDouble(forKey: .totalAmountHKD) ?? 0
         companies = c.decodeLossyInt(forKey: .companies) ?? 0
-        tradingDates = c.decodeLossyInt(forKey: .tradingDates) ?? 0
+        tradingDates = c.decodeLossyInt(forKey: .tradingDays) ?? c.decodeLossyInt(forKey: .tradingDates) ?? 0
     }
 
     func encode(to encoder: Encoder) throws {
@@ -161,7 +162,7 @@ struct YearlyPulseItem: Codable, Identifiable, Hashable {
         try c.encode(year, forKey: .year)
         try c.encode(amountHKD, forKey: .amountHKD)
         try c.encode(companies, forKey: .companies)
-        try c.encode(tradingDates, forKey: .tradingDates)
+        try c.encode(tradingDates, forKey: .tradingDays)
     }
 }
 

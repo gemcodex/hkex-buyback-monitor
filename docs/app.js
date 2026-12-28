@@ -518,18 +518,18 @@
     const yearsHtml = (mp.yearly_totals || []).map((y) => `
       <div class="pulse-year-card">
         <div class="pulse-year-label">${escapeHtml(y.year)} 年</div>
-        <div class="pulse-year-val tabular">${fmtShortHkd(y.total_amount_hkd).replace("港元", "")}</div>
-        <div class="pulse-year-sub tabular">${y.companies} 間 · ${y.trading_dates} 日</div>
+        <div class="pulse-year-val tabular">${fmtShortHkd(y.amount_hkd).replace("港元", "")}</div>
+        <div class="pulse-year-sub tabular">${y.companies} 間 · ${y.trading_days} 日</div>
       </div>`).join("");
 
     const months = mp.monthly_totals || [];
-    const maxM = Math.max(...months.map((m) => m.total_amount_hkd || 0), 1);
+    const maxM = Math.max(...months.map((m) => m.amount_hkd || 0), 1);
     const W = 540, H = 132, pl = 44, pr = 8, pt = 12, pb = 24;
     const cw = W - pl - pr, ch = H - pt - pb;
     const step = cw / Math.max(months.length, 1);
     const bw = Math.max(4, step * 0.72);
     const bars = months.map((m, idx) => {
-      const h = Math.max(2, ((m.total_amount_hkd || 0) / maxM) * ch);
+      const h = Math.max(2, ((m.amount_hkd || 0) / maxM) * ch);
       const x = pl + idx * step + (step - bw) / 2;
       const y = pt + ch - h;
       const is26 = String(m.month).startsWith("2026");
@@ -538,7 +538,7 @@
       const labelTick = idx === 0 || idx === months.length - 1 || String(m.month).endsWith("-01");
       return `
         <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${bw.toFixed(1)}" height="${h.toFixed(1)}" rx="1.5" fill="${fill}">
-          <title>${escapeHtml(m.month)}：${fmtShortHkd(m.total_amount_hkd)}（${m.companies} 間公司）</title>
+          <title>${escapeHtml(m.month)}：${fmtShortHkd(m.amount_hkd)}（${m.companies} 間公司）</title>
         </rect>
         ${labelTick ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 7}" font-size="9.5" fill="var(--text-muted)" text-anchor="middle">${escapeHtml(String(m.month).slice(2))}</text>` : ""}`;
     }).join("");
