@@ -50,10 +50,16 @@ enum ProSearchNormalizer {
     static func matches(query: String, code: String, nameZh: String, companyEn: String = "") -> Bool {
         let qNorm = normalize(query)
         guard !qNorm.isEmpty else { return true }
-        let strippedQ = qNorm.drop(while: { $0 == "0" })
-        let strippedCode = code.drop(while: { $0 == "0" })
-        if code.lowercased().contains(qNorm) { return true }
-        if !strippedQ.isEmpty && strippedCode.contains(strippedQ) { return true }
+        if qNorm.allSatisfy({ $0.isNumber }) {
+            if qNorm.count >= 5 { return code == qNorm }
+            let strippedQ = qNorm.drop(while: { $0 == "0" })
+            let strippedCode = code.drop(while: { $0 == "0" })
+            if qNorm.hasPrefix("0") {
+                return code.contains(qNorm) || (!strippedQ.isEmpty && strippedCode == strippedQ)
+            }
+            if !strippedQ.isEmpty && strippedCode == strippedQ { return true }
+            return qNorm.count >= 2 && code.contains(qNorm)
+        }
         if normalize(nameZh).contains(qNorm) { return true }
         if companyEn.lowercased().contains(qNorm) { return true }
         return false

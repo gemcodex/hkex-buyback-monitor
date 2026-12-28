@@ -76,10 +76,17 @@
 
   function matchesQuery(qNorm, code, nameZh, companyEn) {
     if (!qNorm) return true;
-    const stripped = qNorm.replace(/^0+/, "");
     const c = String(code || "");
-    if (c.includes(qNorm)) return true;
-    if (stripped && c.replace(/^0+/, "").includes(stripped)) return true;
+    if (/^\d+$/.test(qNorm)) {
+      if (qNorm.length >= 5) return c === qNorm;
+      const stripped = qNorm.replace(/^0+/, "");
+      const codeStripped = c.replace(/^0+/, "");
+      if (qNorm.startsWith("0")) {
+        return c.includes(qNorm) || (!!stripped && codeStripped === stripped);
+      }
+      if (stripped && codeStripped === stripped) return true;
+      return qNorm.length >= 2 && c.includes(qNorm);
+    }
     if (normalizeSearchText(nameZh).includes(qNorm)) return true;
     if (String(companyEn || "").toLowerCase().includes(qNorm)) return true;
     return false;
@@ -442,6 +449,10 @@
       dBtn.classList.toggle("active", active);
       dBtn.textContent = active ? "★ 已自選" : "☆ 自選";
       dBtn.setAttribute("aria-pressed", active ? "true" : "false");
+    }
+    const watchChip = document.querySelector('#daily-currency-chips button[data-curr="WATCH"]');
+    if (watchChip) {
+      watchChip.textContent = `★ 自選${state.watchlist.size ? ` (${state.watchlist.size})` : ""}`;
     }
   }
 
