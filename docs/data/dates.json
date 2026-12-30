@@ -1,5 +1,7 @@
 {
   "dates": [
+    "2026-12-30",
+    "2026-12-29",
     "2026-12-28",
     "2026-12-24",
     "2026-12-23",
@@ -32,10 +34,10 @@
     "2026-11-16",
     "2026-11-13"
   ],
-  "latest": "2026-12-28",
-  "hkt_today": "2026-12-29",
-  "updated_at_hkt": "2026-12-29 12:03:37 HKT",
-  "history_latest_trading_date": "2026-12-24",
-  "total_records_since_2024": 42488,
-  "total_companies_since_2024": 614
+  "latest": "2026-12-30",
+  "hkt_today": "2026-12-30",
+  "updated_at_hkt": "2026-12-30 09:37:22 HKT",
+  "history_latest_trading_date": "2026-12-29",
+  "total_records_since_2024": 42715,
+  "total_companies_since_2024": 620
 }
